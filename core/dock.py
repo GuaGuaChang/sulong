@@ -211,6 +211,7 @@ class EdgeDock:
                     and self.win.phase == PHASE_NAP:
                 self.state = "peek"
                 self.animate(self.target_pos("peek"), DOCK_HIDE_MS)
+                self.win._play_sound("slide")   # P1-6:贴边滑入(很轻)
         elif self.state == "peek":
             if not probing:
                 return
@@ -221,6 +222,7 @@ class EdgeDock:
             if self.drag_active or self.reveal_hit(cur):
                 self.state = "shown"
                 self.animate(self.target_pos("shown"), DOCK_SHOW_MS)
+                self.win._play_sound("slide")   # P1-6:贴边滑出(很轻)
 
     def reveal_hit(self, cur: QPointF) -> bool:
         avail = self.win._avail_geometry()

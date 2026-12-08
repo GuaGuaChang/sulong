@@ -53,6 +53,11 @@ class TrayMenu:
         act_autostart.setChecked(autostart_is_on())
         act_autostart.triggered.connect(self._toggle_autostart)
 
+        act_sound = menu.addAction("音效")
+        act_sound.setCheckable(True)
+        act_sound.setChecked(bool(win.cfg.get("sound", True)))
+        act_sound.triggered.connect(self._toggle_sound)
+
         menu.addSeparator()
         act_quit = menu.addAction("退出")
         act_quit.triggered.connect(self._quit)
@@ -114,6 +119,13 @@ class TrayMenu:
             win.texts, "tray_autostart_on" if checked else "tray_autostart_off"))
         if not ok:
             win.flash(texts.pick(win.texts, "tray_autostart_fail"))
+
+    def _toggle_sound(self, checked):
+        win = self.win
+        win.cfg["sound"] = bool(checked)
+        cfgmod.save(win.cfg)
+        win.flash(texts.pick(
+            win.texts, "tray_sound_on" if checked else "tray_sound_off"))
 
     def _quit(self):
         self.win._save_position()

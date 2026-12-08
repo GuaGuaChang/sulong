@@ -49,6 +49,11 @@ def main():
 
     from core.pet_window import PetWindow
     test_mode = "--selftest" in sys.argv or "--flowtest" in sys.argv
+    if test_mode:
+        # 测试静音(P1-6 验收口径:测试听不到声音,断言调用;真实试听在
+        # exe 人工验收做)
+        from core import sounds
+        sounds.set_backend(lambda p: None, lambda: None)
     # 自动化测试模式下停用吸附/在场隐藏/待机小动作/欢迎问候,避免窗口自己
     # 挪动、微动作或欢迎演出干扰截图与阶段判定(测试可单独重新打开)
     win = PetWindow(enable_presence=not test_mode, enable_dock=not test_mode,

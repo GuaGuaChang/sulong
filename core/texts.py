@@ -65,6 +65,8 @@ DEFAULTS = {
     "tray_autostart_on": ["开机自启已开启~"],
     "tray_autostart_off": ["开机自启已关闭"],
     "tray_autostart_fail": ["自启设置失败,权限不足?"],
+    "tray_sound_on": ["音效开启,处处有声音啦~"],
+    "tray_sound_off": ["音效已静音,安静睡觉~"],
 }
 
 

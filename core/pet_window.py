@@ -33,6 +33,7 @@ from core import texts as textsmod
 from core.dock import (EdgeDock, DOCK_HIDE_DELAY, DOCK_PEEK, DOCK_PROBE_DT,
                        DOCK_REVEAL_EDGE, DOCK_REVEAL_PAD, DOCK_SNAP_DIST)
 from core import food as food_mod
+from core import sounds
 from core.idle_actions import IdlePlayer
 from core.performance import (CHEW_DUR, FLIGHT_DUR, MAX_SHOWN_ICONS,
                               Performance, PHASE_BURP, PHASE_CHEW,
@@ -537,11 +538,25 @@ class PetWindow(QWidget):
         self.cfg["last_seen"] = self._last_interact
         cfgmod.save(self.cfg)
 
+    # ================= 音效(P1-6) =================
+    def _sound_muted(self) -> bool:
+        """自动静音:在场隐藏(全屏/其它桌面)中一律不发声;P1-9 隐身再追加"""
+        return self._presence_hidden
+
+    def _play_sound(self, name: str):
+        """播放音效:托盘开关关闭/静音/失败全部静默,不影响任何主流程"""
+        if not self.cfg.get("sound", True):
+            return
+        if self._sound_muted():
+            return
+        sounds.play(name)
+
     def _play_welcome(self):
         """首次启动演出:标记welcomed -> welcome精灵两句台词 -> 底缘滑入"""
         self.cfg["welcomed"] = True
         cfgmod.save(self.cfg)
         self._pf.start_welcome()
+        self._play_sound("welcome")
         # 从屏幕底缘滑入(已停靠时不滑,吸附定位自会安排);
         # 终点=当前位置(home_pos 不变)
         if not (self._dock.enabled and self._dock.edge is not None) \

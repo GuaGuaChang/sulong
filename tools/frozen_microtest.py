@@ -41,6 +41,11 @@ check("config读写往返", cfgmod.load()["position"] == [12, 34])
 
 from anim import sprites as spr
 check("sprites.DRAGON_DIR在_MEIPASS", spr.DRAGON_DIR == Path(r"%BUNDLE%") / "assets" / "dragon")
+from core import sounds as snd
+check("音效目录在_MEIPASS", snd.SOUND_DIR == Path(r"%BUNDLE%") / "assets" / "sounds")
+import wave as _wave
+with _wave.open(str(snd.wav_path("chew"))) as _w:
+    check("音效chew.wav从包可读", _w.getnframes() > 0)
 from core import presence  # noqa: F401  确认各模块在frozen分支下可导入
 from core import selftest as st
 from core import flowtest as ft
@@ -72,6 +77,7 @@ fake_dist.mkdir()
 fake_bundle = tmp / "_MEIPASS"
 (fake_bundle / "assets").mkdir(parents=True)
 shutil.copytree(ROOT / "assets" / "dragon", fake_bundle / "assets" / "dragon")
+shutil.copytree(ROOT / "assets" / "sounds", fake_bundle / "assets" / "sounds")
 # 打包形态下 core/anim 是 _MEIPASS 里的字节码/源码——直接把包目录塞进去
 shutil.copytree(ROOT / "core", fake_bundle / "core",
                 ignore=shutil.ignore_patterns("__pycache__"))

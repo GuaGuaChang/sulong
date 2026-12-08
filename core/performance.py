@@ -12,6 +12,7 @@ import os
 from PySide6.QtCore import QPointF, QTimer
 
 from anim import timeline as tl
+from core import sounds
 from core import texts as textsmod
 from core.deleter import TrashWorker, drive_is_fixed
 from core.food import chew_duration, profile as food_profile
@@ -110,6 +111,7 @@ class Performance:
             if self._prev_chew_sq > 0.92 >= sq and self.phase_t > 0.04:
                 colors = self.perf["colors"][self._phase_idx] if self.perf else []
                 win.particles.crumbs(mouth, colors, n=3)
+                win._play_sound("chew")      # P1-6:每口"咔嚓"
             self._prev_chew_sq = sq
         elif ph == PHASE_PAT:
             m = win._sprite_motion()
@@ -129,21 +131,29 @@ class Performance:
                 scale = min(scale, 1.7)
                 win.particles.burp_mist(mouth, scale)
                 win.particles.stars(mouth, n=2 + min(3, n // 2), scale=scale)
+                win._play_sound("burp")      # P1-6:打嗝
         elif ph == PHASE_SWALLOW:
             if self._fire_once("check_result"):
+                win._play_sound("swallow")   # P1-6:吞咽
                 self._resolve_result_at_swallow()
         elif ph == PHASE_CHEAD:
             # 摸头:爱心从头顶飘出
+            if self._fire_once("purr_fx"):
+                win._play_sound("purr")      # P1-6:摸头呼噜
             if self.phase_t % 0.3 < dt:
                 m = win._sprite_motion()
                 head = win._anchor_now("head", m)
                 win.particles.hearts(QPointF(head.x(), head.y() + 20), n=1)
+        elif ph == PHASE_TICKLE:
+            # 挠痒痒(P0-6演出)+音效(P1-6)
+            if self._fire_once("tickle_fx"):
+                win._play_sound("tickle")
         elif ph == PHASE_ROLL:
             # 打滚彩蛋:入场撒一把星星
             if self._fire_once("roll_stars"):
-                m = win._sprite_motion()
-                belly = win._anchor_now("belly", m)
-                win.particles.stars(QPointF(belly), n=5)
+                win.particles.stars(QPointF(win._anchor_now("belly",
+                                                            win._sprite_motion())), n=5)
+                win._play_sound("roll")      # P1-6:打滚彩蛋
 
     def _resolve_result_at_swallow(self):
         """吞咽前看删除结果:成功->摸肚子打嗝;失败->吐回;没回来->先嚼着等"""
@@ -213,6 +223,7 @@ class Performance:
         if not paths:
             return
         self.win._touch_interact()   # 投喂算交互(P1-7 久别判定)
+        sounds.stop_all()            # P1-6:新投喂打断演出时清掉尾音
         # 安全闸:U盘/网络盘可能没有回收站,send2trash会真删——整单拒收
         if not force_fail and any(not drive_is_fixed(p) for p in paths):
             self.enter_phase(PHASE_NAP, None)

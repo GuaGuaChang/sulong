@@ -112,6 +112,7 @@ def make_spec(enabled: int) -> None:
     # spec 是 Python 源码,路径一律用正斜杠,避免 \U 等转义陷阱
     entry = (ROOT / "main.py").as_posix()
     dragon = (ROOT / "assets" / "dragon").as_posix()
+    sounds = (ROOT / "assets" / "sounds").as_posix()
     verfile = (ROOT / "tools" / "exe_version.txt").as_posix()
     ico = (ROOT / "assets" / "app.ico").as_posix()
     spec = f'''# -*- mode: python ; coding: utf-8 -*-
@@ -120,7 +121,8 @@ a = Analysis(
     ['{entry}'],
     pathex=[],
     binaries=[],
-    datas=[('{dragon}', 'assets/dragon')],
+    datas=[('{dragon}', 'assets/dragon'),
+           ('{sounds}', 'assets/sounds')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={{}},
@@ -189,10 +191,13 @@ def main():
     # 版本资源按单一来源重写
     write_version_file()
 
-    # 图标缺失时先生成
+    # 图标缺失时先生成;音效素材缺失时先生成(P1-6)
     ico = ROOT / "assets" / "app.ico"
     if not ico.exists():
         subprocess.run([sys.executable, str(ROOT / "tools" / "make_ico.py")],
+                       check=True)
+    if not (ROOT / "assets" / "sounds" / "chew.wav").exists():
+        subprocess.run([sys.executable, str(ROOT / "tools" / "make_sounds.py")],
                        check=True)
 
     labels = " + ".join(EXCLUDE_GROUPS[g]["label"].split("(")[0]

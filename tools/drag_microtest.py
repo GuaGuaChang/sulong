@@ -73,6 +73,8 @@ except Exception as e:
 print("7) 完整链路:enter+drop 真实文件,观察演出与删除 ...")
 import tempfile
 from pathlib import Path
+from core import sounds as _snd
+_snd.set_backend(lambda p: None, lambda: None)   # 测试静音
 tmp = Path(tempfile.mkdtemp(prefix="sulong_diag_"))
 f2 = tmp / "微测饼干.txt"
 f2.write_text("x", encoding="utf-8")

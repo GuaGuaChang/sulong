@@ -63,6 +63,8 @@ check("交互立即恢复ACTIVE_MS", win._timer.interval() == ACTIVE_MS)
 # 拖离回睡,再静置降帧
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QDragLeaveEvent
+from core import sounds as _snd
+_snd.set_backend(lambda p: None, lambda: None)   # 测试静音
 app.sendEvent(win, QDragLeaveEvent())
 settle_idle(1.0)
 check("演出结束回到空闲降帧", win._timer.interval() == IDLE_MS)

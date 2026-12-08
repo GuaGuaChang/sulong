@@ -16,6 +16,7 @@
   T13 因料而食:喂0字节文件->类型=empty(P1-8)
   T14 首次欢迎:welcome演出恰一次+滑入+回趴窝,再次出现不重播(P1-7)
   T15 时段问候:注入时钟5时段各出对应台词;久别/非久别分别出/不出回归台词(P1-7)
+  T16 音效调用点:投喂触发咀嚼/吞咽/打嗝音效(计数后端断言,P1-6)
 报告: assets/report/flowtest/report.json + 截图
 """
 import ctypes
@@ -32,6 +33,7 @@ from PySide6.QtGui import (QDragEnterEvent, QDragLeaveEvent, QDropEvent,
 from PySide6.QtWidgets import QApplication
 
 from core import config as cfgmod
+from core import sounds
 from core.pet_window import (PHASE_CHEAD, PHASE_CHEW, PHASE_NAP, PHASE_ROLL,
                              PHASE_WELCOME)
 
@@ -160,8 +162,8 @@ class FlowTestDriver:
     # ---------- 主流程 ----------
     def run(self):
         self._after(0.8, self.t1)
-        # 全局兜底:150秒还没跑完就强制收割(点击链路+类型分发+欢迎问候)
-        QTimer.singleShot(150_000, self._abort)
+        # 全局兜底:160秒还没跑完就强制收割(点击/类型分发/欢迎问候/音效)
+        QTimer.singleShot(160_000, self._abort)
 
     # T1: 悬停唤醒 / 拖离回睡
     def t1(self):
@@ -514,7 +516,32 @@ class FlowTestDriver:
         win.cfg["welcomed"] = self._welcomed_was
         if self._last_seen_was is not None:
             win.cfg["last_seen"] = self._last_seen_was
-        self._after(0.3, self.finish)
+        self._after(0.3, self.t16)
+
+    # T16: 音效调用点计数(P1-6;计数后端不真发声)
+    def t16(self):
+        self._snd_plays = []
+        self._snd_stops = [0]
+        sounds.set_backend(
+            lambda p: self._snd_plays.append(Path(p).stem),
+            lambda: self._snd_stops.__setitem__(0, self._snd_stops[0] + 1))
+        f = self.tmp / "响亮的饼干.wav"
+        f.write_text("nom", encoding="utf-8")
+        urls = [QUrl.fromLocalFile(str(f))]
+        synth_enter(self.win, urls, QPointF(310, 230))
+        synth_drop(self.win, urls, QPointF(310, 230))
+        self._wait_phase(PHASE_NAP, 10, self._t16_done)
+
+    def _t16_done(self, reached):
+        plays = self._snd_plays
+        ok = (reached and plays.count("chew") >= 1
+              and plays.count("swallow") >= 1 and plays.count("burp") >= 1)
+        self.record("T16 音效调用点(计数断言)", ok,
+                    f"回趴窝={reached} chew={plays.count('chew')} "
+                    f"swallow={plays.count('swallow')} burp={plays.count('burp')}")
+        self.expected_recycled.append("响亮的饼干.wav")
+        sounds.reset_backend()
+        self.finish()
 
     # T8: 回收站用户视角核对(COM枚举原位置)
     def finish(self):
