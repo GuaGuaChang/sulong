@@ -32,6 +32,7 @@ from core import config as cfgmod
 from core import presence
 from core.dock import (EdgeDock, DOCK_HIDE_DELAY, DOCK_PEEK, DOCK_PROBE_DT,
                        DOCK_REVEAL_EDGE, DOCK_REVEAL_PAD, DOCK_SNAP_DIST)
+from core.idle_actions import IdlePlayer
 from core.performance import (CHEW_DUR, FLIGHT_DUR, MAX_SHOWN_ICONS,
                               Performance, PHASE_BURP, PHASE_CHEW,
                               PHASE_CHEAD, PHASE_DIGEST, PHASE_FLIGHT,
@@ -119,7 +120,8 @@ else:
 class PetWindow(QWidget):
     quit_requested = Signal()
 
-    def __init__(self, enable_presence=True, enable_dock=True):
+    def __init__(self, enable_presence=True, enable_dock=True,
+                 enable_idle=True):
         super().__init__()
         self.cfg = cfgmod.load()
         self.sprites = SpriteBank(self.cfg["anchors"])
@@ -137,6 +139,10 @@ class PetWindow(QWidget):
         self.setMouseTracking(False)
         self.setMinimumSize(int(self.win_w), int(self.win_h))
         self.resize(int(self.win_w), int(self.win_h))
+
+        # 待机小动作池(P1-1:nap态微动作,须先于演出状态机创建)
+        self.idle = IdlePlayer(self)
+        self.idle.enabled = bool(enable_idle)
 
         # 演出状态机(ENG-1 拆出)
         self._pf = Performance(self)
@@ -304,6 +310,10 @@ class PetWindow(QWidget):
         t = self.phase_t
         ph = self.phase
         if ph == PHASE_NAP:
+            # P1-1 待机小动作进行中:微动作的变换取代趴窝呼吸
+            idle_m = self.idle.motion()
+            if idle_m is not None:
+                return idle_m
             br = math.sin(2 * math.pi * t / 3.6)
             return {"name": "nap", "rot": 0.0, "sx": 1 - 0.01 * br,
                     "sy": 1 + 0.014 * br, "y": 0.0}
@@ -419,8 +429,10 @@ class PetWindow(QWidget):
 
     # ================= 主循环 =================
     def _idle_now(self) -> bool:
-        """P0-2 空闲判定:趴窝且无粒子/气泡/滑入滑出动画 -> 可降帧"""
+        """P0-2 空闲判定:趴窝且无粒子/气泡/滑入滑出动画 -> 可降帧;
+        P1-1:待机小动作进行中也算非空闲(播放期间恢复16ms)"""
         return (self.phase == PHASE_NAP
+                and not self.idle.active
                 and not self.particles.items
                 and self._flash_t < 0
                 and not self._dock.is_animating())
@@ -452,6 +464,8 @@ class PetWindow(QWidget):
             self._dock.tick(dt)
         # 演出状态机(阶段推进/副作用/交叉淡入)
         self._pf.tick(dt)
+        # 待机小动作池(P1-1):趴窝且无事发生时偶发播放微动作
+        self.idle.tick(dt)
 
         # 气泡计时
         if self._flash_t >= 0:
@@ -779,6 +793,7 @@ class PetWindow(QWidget):
 
     def _draw_zzz(self, p: QPainter, motion: dict):
         k_s = self._scale
+        zz = self.idle.zzz_scale()          # P1-1:zzz动作时忽大忽小
         fx, fy = self.sprites.anchor("nap", "face")
         rect = self._sprite_rect("nap")
         base = QPointF(rect.left() + fx * rect.width(),
@@ -788,7 +803,8 @@ class PetWindow(QWidget):
             alpha = math.sin(math.pi * k) * 0.95
             if alpha <= 0.02:
                 continue
-            f = QFont("Microsoft YaHei", max(7, int(size0 * k_s * (0.75 + 0.55 * k))))
+            f = QFont("Microsoft YaHei",
+                      max(7, int(size0 * k_s * (0.75 + 0.55 * k) * zz)))
             f.setWeight(QFont.Weight.Bold)
             x = base.x() + dx * k_s + 16 * k_s * k
             y = base.y() - 18 * k_s - 30 * k_s * k
