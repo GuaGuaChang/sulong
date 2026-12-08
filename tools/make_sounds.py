@@ -128,11 +128,18 @@ def main():
             env(i, len(t(0.36)), 0.02, 0.3)
             for i, x in enumerate(t(0.36))]
     write_wav("purr", lowpass(purr, 320))
-    # 挠痒痒:三声轻快"咯咯"(降峰值+圆滑,去掉发"哔"感的生硬正弦)
-    blips = mix(tone(560, 0.055, 0.28, decay=13),
-                tone(700, 0.055, 0.30, decay=13),
-                tone(860, 0.06, 0.32, decay=12))
-    write_wav("tickle", lowpass(blips, 1100))
+    # 挠痒痒(摸肚子):平缓圆润的"咕噜~"(2026-12-08 用户反馈三声短促
+    # 哔声仍显尖锐 -> 改为一声缓慢下滑+柔和涟漪,无离散哔声,全程低通)
+    gurgle = []
+    n_g = int(SR * 0.38)
+    for i in range(n_g):
+        x = i / SR
+        u = x / 0.38
+        f = 330 - 70 * u                # 330→260Hz 缓慢下滑
+        amp = (0.5 + 0.5 * math.sin(2 * math.pi * 13 * x)) \
+            * 0.30 * math.sin(math.pi * u) ** 0.7
+        gurgle.append(math.sin(2 * math.pi * f * x) * amp)
+    write_wav("tickle", lowpass(gurgle, 650))
     # 打滚彩蛋:上行琶音+轻柔闪光(soft_noise 替代未滤波白噪声)
     write_wav("roll", mix(tone(523, 0.10, 0.28, decay=5),
                           tone(659, 0.10, 0.30, decay=5),
