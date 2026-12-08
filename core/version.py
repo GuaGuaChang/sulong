@@ -5,6 +5,6 @@
 所有打包产物(exe版本资源/绿色包名/安装包名/托盘提示)一律从本文件取值,
 改版本只改这里,然后依次跑 build_exe.py -> build_zip.py / build_installer.py。
 """
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 VERSION_TAG = f"LS-{VERSION}"
 APP_NAME = "罗曼城·素龙"

@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """生成"别人可以下载"的素龙安装包(zip):
     dist/素龙_安装包_LS-x.y.z.zip
-内容(发布规范:包内只放功能介绍,不放需求文档/功能说明):
-    素龙.exe(PyInstaller onefile,单文件免安装)+ 使用说明.txt
+内容(发布规范:包内只放程序+用户文档,不放需求/开发文档):
+    素龙.exe(PyInstaller onefile,单文件免安装)
+    + 使用说明.txt(功能介绍)
+    + 更新日志.txt(本版本更新了什么,来自仓库根 更新日志.md)
 前提:先运行 tools/build_exe.py 生成 dist/素龙.exe
-版本号:单一来源 core/version.py
+版本号:单一来源 core/version.py;发布前先在 更新日志.md 顶部补本版内容
 """
 import sys
 import zipfile
@@ -73,9 +75,17 @@ def main():
         raise SystemExit("dist/素龙.exe 不存在,请先运行 tools/build_exe.py")
     out = DIST / f"素龙_安装包_{ver}.zip"
     readme = README.format(ver=ver)
+    # 更新日志:单一来源 仓库根/更新日志.md(发布前先在顶部补本版内容)
+    changelog_path = ROOT / "更新日志.md"
+    changelog = changelog_path.read_text(encoding="utf-8") \
+        if changelog_path.exists() else None
+    if changelog is None:
+        print("[zip] 警告: 仓库根没有 更新日志.md,包内将不含更新日志")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.write(exe, "素龙.exe")
         z.writestr("使用说明.txt", readme)
+        if changelog:
+            z.writestr("更新日志.txt", changelog)
     size_mb = out.stat().st_size / 1024 / 1024
     exe_mb = exe.stat().st_size / 1024 / 1024
     print(f"[zip] 完成: {out}")
