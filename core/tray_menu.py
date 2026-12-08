@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from anim.sprites import SpriteBank  # noqa: F401  确保素材模块可用
 from core import config as cfgmod
+from core import texts
 from core.autostart import autostart_command, autostart_is_on, autostart_set
 from core.version import APP_NAME, VERSION_TAG
 
@@ -68,7 +69,7 @@ class TrayMenu:
         win._place_window()
         win._dock.apply_z_order()
         win._save_position()
-        win.flash("挪回右下角啦~")
+        win.flash(texts.pick(win.texts, "tray_reset"))
 
     def _toggle_dock(self, checked):
         win = self.win
@@ -82,7 +83,8 @@ class TrayMenu:
             win.move(win._dock.clamped_home())
             win._dock.apply_z_order()
             win._save_position()
-        win.flash("贴边吸附开启,拖到边上试试~" if checked else "贴边吸附已关闭")
+        win.flash(texts.pick(
+            win.texts, "tray_dock_on" if checked else "tray_dock_off"))
 
     def _toggle_presence(self, checked):
         win = self.win
@@ -91,24 +93,27 @@ class TrayMenu:
         cfgmod.save(win.cfg)
         if not checked and win._presence_hidden:
             win._presence_restore()
-        win.flash("全屏时会躲起来啦~" if checked else "全屏隐藏已关闭")
+        win.flash(texts.pick(
+            win.texts, "tray_presence_on" if checked else "tray_presence_off"))
 
     def _set_size(self, h):
         win = self.win
         win.apply_size(h)
         for hh, act in self._size_actions.items():
             act.setChecked(hh == int(h))
-        win.flash("变小一只啦~" if h < 190 else
-                  ("还是原来大小~" if h == 190 else "变大一只啦~"))
+        key = ("tray_size_small" if h < 190 else
+               ("tray_size_same" if h == 190 else "tray_size_large"))
+        win.flash(texts.pick(win.texts, key))
 
     def _toggle_autostart(self, checked):
         win = self.win
         ok = autostart_set(checked, autostart_command())
         win.cfg["autostart"] = checked
         cfgmod.save(win.cfg)
-        win.flash("开机自启已开启~" if checked else "开机自启已关闭")
+        win.flash(texts.pick(
+            win.texts, "tray_autostart_on" if checked else "tray_autostart_off"))
         if not ok:
-            win.flash("自启设置失败,权限不足?")
+            win.flash(texts.pick(win.texts, "tray_autostart_fail"))
 
     def _quit(self):
         self.win._save_position()

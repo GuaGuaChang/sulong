@@ -15,7 +15,6 @@ ENG-1 按职责拆分(行为不变):
   回到桌面且无全屏时恢复(core/presence.py 提供检测)。
 """
 import math
-import random
 import sys
 import time
 
@@ -30,8 +29,10 @@ from anim.particles import Particles
 from anim.sprites import SpriteBank
 from core import config as cfgmod
 from core import presence
+from core import texts as textsmod
 from core.dock import (EdgeDock, DOCK_HIDE_DELAY, DOCK_PEEK, DOCK_PROBE_DT,
                        DOCK_REVEAL_EDGE, DOCK_REVEAL_PAD, DOCK_SNAP_DIST)
+from core import food as food_mod
 from core.idle_actions import IdlePlayer
 from core.performance import (CHEW_DUR, FLIGHT_DUR, MAX_SHOWN_ICONS,
                               Performance, PHASE_BURP, PHASE_CHEW,
@@ -61,9 +62,7 @@ IDLE_MS = 66             # 空闲帧间隔(≈15fps,P0-2 降帧省CPU)
 CLICK_MAX_DIST = 8.0     # 按下到抬起位移阈值:小于它算"单击",否则是拖动
 CLICK_COMBO_WINDOW = 2.5 # 连击计数窗口(s)
 CLICK_COMBO_N = 5        # 连击触发特殊演出(打滚)的次数
-HEAD_LINES = ["呼噜呼噜~", "摸摸头,好开心~", "耳朵后面也要摸~"]
-BELLY_LINES = ["哈哈哈,好痒!", "噗哈哈哈~别挠啦!", "肚子不是这么挠的啦!"]
-ROLL_LINES = ["看我的打滚绝技!", "转~圈~圈~", "晕了晕了…"]
+# 台词(P1-4)全部迁入 core/texts.py 的 texts.json 内置默认
 
 
 def _fit_rect(box: QRectF, pm_w: int, pm_h: int) -> QRectF:
@@ -124,6 +123,7 @@ class PetWindow(QWidget):
                  enable_idle=True):
         super().__init__()
         self.cfg = cfgmod.load()
+        self.texts = textsmod.load(self.cfg)   # P1-4 台词包(启动时读一次)
         self.sprites = SpriteBank(self.cfg["anchors"])
 
         # 窗口几何实例属性(pet_height/190 等比缩放;默认190 -> 与旧常量一致)
@@ -329,7 +329,8 @@ class PetWindow(QWidget):
             return {"name": "eat_full", "rot": -3.0 - 2.0 * sq,
                     "sx": 1 + 0.03 * sq, "sy": 1 - 0.04 * sq, "y": 0.0}
         if ph == PHASE_CHEW:
-            u = tl.clamp01(t / CHEW_DUR)
+            dur = self._pf.chew_dur_now()      # P1-8:该口时长按文件大小变化
+            u = tl.clamp01(t / dur)
             sq = tl.pulse(u, 2.6)
             return {"name": "eat_full", "rot": 1.8 * math.sin(2 * math.pi * 2.6 * u),
                     "sx": 1 + 0.05 * sq, "sy": 1 - 0.07 * sq, "y": 0.0}
@@ -514,7 +515,7 @@ class PetWindow(QWidget):
             if self.phase == PHASE_HOVER:
                 # 松手但没有可吃的本地文件(如从浏览器拖图):回趴窝,别卡在hover
                 self._enter_phase(PHASE_NAP, None)
-                self.flash("素龙只吃本地文件~")
+                self.flash(textsmod.pick(self.texts, "reject_nonlocal"))
 
     def _enter_hover(self):
         self._enter_phase(PHASE_HOVER, None)
@@ -564,7 +565,7 @@ class PetWindow(QWidget):
         self._click_count += 1
         if self._click_count >= CLICK_COMBO_N:
             self._click_count = 0
-            self._click_line = random.choice(ROLL_LINES)
+            self._click_line = textsmod.pick(self.texts, "roll_combo")
             self._enter_phase(PHASE_ROLL, 0.85)
             return
         if self.phase != PHASE_NAP:
@@ -575,10 +576,10 @@ class PetWindow(QWidget):
         d_head = (QPointF(head) - pos).manhattanLength()
         d_belly = (QPointF(belly) - pos).manhattanLength()
         if d_head <= d_belly:
-            self._click_line = random.choice(HEAD_LINES)
+            self._click_line = textsmod.pick(self.texts, "head_pat")
             self._enter_phase(PHASE_CHEAD, 0.9)
         else:
-            self._click_line = random.choice(BELLY_LINES)
+            self._click_line = textsmod.pick(self.texts, "belly_tickle")
             self._enter_phase(PHASE_TICKLE, 0.6)
 
     def _save_position(self):
@@ -674,7 +675,7 @@ class PetWindow(QWidget):
         """咀嚼时的"闭嘴"补丁:用身体粉色盖住张开的嘴,大小随咀嚼脉动"""
         lx0 = -rect.width() / 2
         ly0 = -rect.height()
-        sq = tl.pulse(tl.clamp01(self.phase_t / CHEW_DUR), 2.6)
+        sq = tl.pulse(tl.clamp01(self.phase_t / self._pf.chew_dur_now()), 2.6)
         coverage = 0.30 + 0.70 * (1 - sq)   # sq峰=张嘴(补丁小) 峰谷=闭嘴(补丁大)
         fx, fy = self.sprites.anchor("eat_full", "mouth")
         cx, cy = lx0 + fx * rect.width(), ly0 + fy * rect.height()
@@ -819,30 +820,47 @@ class PetWindow(QWidget):
             p.drawText(QPointF(x, y), "Z")
             p.restore()
 
+    def _chew_bubble_text(self):
+        """P1-8 咀嚼气泡:嚼到>500MB的大文件说"好大一坨";第一口按本单
+        多数类说类型台词;未知类回退通用(无类型台词,与1.1.0一致)"""
+        if not self.perf:
+            return None
+        food = self.perf.get("food") or {}
+        sizes = food.get("sizes") or []
+        idx = self._phase_idx or 0
+        if idx < len(sizes) and sizes[idx] > food_mod.BIG_BITE_BYTES:
+            return textsmod.pick(self.texts, "big_bite")
+        if (food.get("kind") or "unknown") != "unknown" and idx == 0:
+            key = f"food_{food['kind']}"
+            if self.texts.get(key):
+                return textsmod.pick(self.texts, key)
+        return None
+
     def _draw_bubble(self, p: QPainter, motion: dict):
         # 常驻气泡
         text = None
         ph = self.phase
         if ph == PHASE_HOVER:
-            text = "松手喂给素龙~"
+            text = textsmod.pick(self.texts, "hover_prompt")
         elif ph == PHASE_FLIGHT:
-            text = "啊呜!"
+            text = textsmod.pick(self.texts, "flight_word")
+        elif ph == PHASE_CHEW:
+            text = self._chew_bubble_text()
         elif ph == PHASE_DIGEST:
-            text = "嚼…嚼…嚼…"
+            text = textsmod.pick(self.texts, "chew_wait")
         elif ph == PHASE_PAT:
-            text = "摸摸小肚子,好饱呀~"
+            text = textsmod.pick(self.texts, "pat_after")
         elif ph == PHASE_BURP:
             n = self.perf["n_total"] if self.perf else 1
-            text = (f"嗝~ {n}个文件进回收站啦,可反悔哦"
-                    if n > 1 else "嗝~ 文件进回收站啦,可反悔哦")
+            text = textsmod.pick(self.texts, "burp_lines", n=n)
         elif ph in (PHASE_SPIT, PHASE_SHAKE):
             text = self._error_text()
         elif ph == PHASE_CHEAD:
-            text = self._click_line or "呼噜呼噜~"
+            text = self._click_line or textsmod.pick(self.texts, "head_pat")
         elif ph == PHASE_TICKLE:
-            text = self._click_line or "哈哈哈,好痒!"
+            text = self._click_line or textsmod.pick(self.texts, "belly_tickle")
         elif ph == PHASE_ROLL:
-            text = self._click_line or "转圈圈~"
+            text = self._click_line or textsmod.pick(self.texts, "roll_combo")
         if text:
             anchor = self._bubble_anchor(motion)
             alpha = 1.0
@@ -864,11 +882,12 @@ class PetWindow(QWidget):
         fails = [r for r in res if not r["ok"]]
         total = len(self.perf["paths"]) if self.perf else 0
         if not fails:
-            return "呸!吃不下…"
+            return textsmod.pick(self.texts, "error_none")
         first = fails[0]["err"].strip().splitlines()[-1][:36] if fails[0]["err"] else "未知原因"
         if len(fails) == total:
-            return f"呸!没吃下去:{first}"
-        return f"噗~{len(fails)}个没吃下去:{first}"
+            return textsmod.pick(self.texts, "error_all", reason=first)
+        return textsmod.pick(self.texts, "error_some", n=len(fails),
+                             reason=first)
 
     def _bubble_anchor(self, motion: dict) -> QPointF:
         if motion["name"] == "nap":

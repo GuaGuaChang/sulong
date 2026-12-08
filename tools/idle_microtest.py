@@ -183,11 +183,18 @@ for _ in range(40):
     picked2.add(w7.idle._pick())
 check("权重全是未知键回退内置清单", picked2.issubset({"breath", "zzz", "wiggle"})
       and picked2)
-w7.cfg["idle_actions"] = {"enabled": True, "murmur_lines": []}
+w7.texts["idle_murmur"] = []
 w7.idle._start_action("stretch")
 drive(w7.idle, ACTION_DUR["stretch"] + 0.1)
 check("呓语清单为空不冒泡不炸", w7.idle.current is None
       and w7._sprite_motion()["name"] == "nap")
+# 呓语台词走 texts.json(P1-4):自定义键生效
+w7.texts["idle_murmur"] = ["测试呓语一句"]
+calls7 = []
+w7.flash = lambda text, secs=1.6: calls7.append(text)
+w7.idle._start_action("stretch")
+drive(w7.idle, ACTION_DUR["stretch"] + 0.1)
+check("呓语取自texts.json键", calls7 == ["测试呓语一句"])
 w7.cfg["idle_actions"] = {"enabled": False}
 w7.idle.abort()
 w7.idle.action_log.clear()

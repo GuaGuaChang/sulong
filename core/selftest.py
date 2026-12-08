@@ -90,8 +90,10 @@ class SelfTestDriver:
 
     def _stage_flight(self):
         self._grab("03_flight")
+        # P1-8:咀嚼时长按画像变化,截图时刻按第一口的实际时长取中点
+        durs = (self.win._pf.perf or {}).get("chew_durs") or [CHEW_DUR]
         self._wait_phase(PHASE_CHEW, timeout=2,
-                         on_reach=lambda: self._after(CHEW_DUR * 0.5, self._stage_chew),
+                         on_reach=lambda: self._after(durs[0] * 0.5, self._stage_chew),
                          on_fail=self._stage_finish)
 
     def _stage_chew(self):
@@ -143,7 +145,8 @@ class SelfTestDriver:
         f_locked.write_text("locked", encoding="utf-8")
         self.err_path = str(f_locked)
         self.win.simulate_drop([self.err_path], QPointF(140, 90), force_fail=True)
-        self._after(FLIGHT_DUR + CHEW_DUR * 0.5, self._stage_err_chew)
+        durs = (self.win._pf.perf or {}).get("chew_durs") or [CHEW_DUR]
+        self._after(FLIGHT_DUR + durs[0] * 0.5, self._stage_err_chew)
 
     def _stage_err_chew(self):
         self._grab("09_err_chew")

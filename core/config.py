@@ -20,17 +20,17 @@ DEFAULTS = {
     "autostart": False,
     "edge_dock": True,         # 拖到屏幕左/右/上边缘自动吸附,鼠标离开滑入隐藏
     "presence_hide": True,     # 其它程序全屏或切到其它虚拟桌面时隐藏素龙
-    # 待机小动作池(P1-1):nap态每15~40s随机播一个微动作;台词呓语与
-    # 权重可配,台词后续版本随 P1-4 迁入 texts.json
+    # 待机小动作池(P1-1):nap态每15~40s随机播一个微动作;
+    # 呓语台词在 texts.json 的 idle_murmur 键(P1-4)
     "idle_actions": {
         "enabled": True,
         "interval_min": 15.0,   # 两次小动作最小间隔(s)
         "interval_max": 40.0,   # 两次小动作最大间隔(s)
         "weights": {"breath": 3.0, "zzz": 3.0, "wiggle": 3.0,
                     "stretch": 1.2, "toast": 1.0},
-        "murmur_lines": ["呼…呼…", "唔…好饱…", "梦到好多好吃的…",
-                         "zzz…", "嗯…再睡一会儿…"],
     },
+    # 台词包(P1-4):exe/项目根旁边的 JSON 文件名,缺失键回退内置默认
+    "texts_file": "texts.json",
     # 锚点为"图像宽高比例"坐标,校准图见 assets/report/anchor_calibration.png
     # pat: 原图784x991,清理后755x991(左移29) -> 头顶(430,95)->(401,95)
     #   拍肚点(385,700)->(356,700) => fx=0.4715, fy=0.706

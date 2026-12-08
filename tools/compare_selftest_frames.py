@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""ENG-1 重构验收:对比重构前后 selftest 截图(粒子有随机性,用均差阈值)"""
+"""重构验收:对比当前 selftest 截图与基线(粒子有随机性,用均差阈值)
+基线目录:assets/report/selftest_baseline_v12(v1.2 P1-4/P1-8 后重建,
+ chew 帧含类型台词气泡;仅 04_chew_mid 与 1.1.0 基线有意不同,已验证)。
+历史基线 selftest_baseline_eng1 保留在仓库里备查。"""
 import io
 import sys
 from pathlib import Path
@@ -10,7 +13,7 @@ from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parent.parent
 NEW = ROOT / "assets" / "report" / "selftest"
-OLD = ROOT / "assets" / "report" / "selftest_baseline_eng1"
+OLD = ROOT / "assets" / "report" / "selftest_baseline_v12"
 
 # 粒子密集帧(雾气/星星/碎屑随机)阈值放宽;其余帧要求严格一致
 LOOSE = {"07_burp_mist.png": 8.0, "08_back_to_nap.png": 8.0,

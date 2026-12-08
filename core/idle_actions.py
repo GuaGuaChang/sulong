@@ -18,6 +18,7 @@ import math
 import random
 
 from anim import timeline as tl
+from core import texts as texts_mod
 
 # 各动作时长(s)与幅度——演出类参数,与 CHEW_DUR/FLIGHT_DUR 同级常量
 ACTION_DUR = {
@@ -53,7 +54,6 @@ class IdlePlayer:
             "weights": d.get("weights") or {
                 "breath": 3.0, "zzz": 3.0, "wiggle": 3.0,
                 "stretch": 1.2, "toast": 1.0},
-            "murmur_lines": d.get("murmur_lines") or [],
         }
 
     def _arm(self):
@@ -99,13 +99,14 @@ class IdlePlayer:
         self.current["t"] += dt
         name = self.current["name"]
         u = self.current["t"] / ACTION_DUR[name]
-        # 伸懒腰呓语:进度到点冒一次气泡
+        # 伸懒腰呓语:进度到点冒一次气泡(P1-4:台词走 texts.json 的
+        # idle_murmur 键,自定义台词包可改)
         if name == "stretch" and not self._murmur_fired \
                 and u >= STRETCH_MURMUR_AT:
             self._murmur_fired = True
-            lines = self._params()["murmur_lines"]
+            lines = getattr(self.win, "texts", {}).get("idle_murmur") or []
             if lines:
-                self.win.flash(self.rng.choice(lines), 1.6)
+                self.win.flash(texts_mod.fmt(self.rng.choice(lines)), 1.6)
         if u >= 1.0:
             self._end_action()
 

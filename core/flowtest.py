@@ -12,6 +12,8 @@
   T9 单击头部->摸头演出->回趴窝(P0-6)
   T10 按住拖动(位移>8px)不触发摸头,窗口位置生效
   T11 2.5s内连点5次->打滚彩蛋->回趴窝
+  T12 因料而食:喂图片->类型=image+咀嚼气泡为图片台词(P1-8)
+  T13 因料而食:喂0字节文件->类型=empty(P1-8)
 报告: assets/report/flowtest/report.json + 截图
 """
 import ctypes
@@ -28,7 +30,7 @@ from PySide6.QtGui import (QDragEnterEvent, QDragLeaveEvent, QDropEvent,
 from PySide6.QtWidgets import QApplication
 
 from core import config as cfgmod
-from core.pet_window import PHASE_CHEAD, PHASE_NAP, PHASE_ROLL
+from core.pet_window import PHASE_CHEAD, PHASE_CHEW, PHASE_NAP, PHASE_ROLL
 
 # 源码模式=项目根;打包模式=exe旁边(_MEIPASS会被清掉,不能写)
 ROOT = cfgmod.ROOT
@@ -155,8 +157,8 @@ class FlowTestDriver:
     # ---------- 主流程 ----------
     def run(self):
         self._after(0.8, self.t1)
-        # 全局兜底:110秒还没跑完就强制收割(T9-T11点击链路约需+12秒)
-        QTimer.singleShot(110_000, self._abort)
+        # 全局兜底:130秒还没跑完就强制收割(T9-T11点击链路+T12/T13类型分发)
+        QTimer.singleShot(130_000, self._abort)
 
     # T1: 悬停唤醒 / 拖离回睡
     def t1(self):
@@ -360,6 +362,62 @@ class FlowTestDriver:
 
     def _t11_final(self, reached):
         self.record("T11b 打滚后回趴窝", reached, f"回趴窝={reached}")
+        self._after(0.3, self.t12)
+
+    # T12/T13: 因料而食类型分发(P1-8)
+    def t12(self):
+        self._wait_phase(PHASE_NAP, 8, self._t12_go)
+
+    def _t12_go(self, ok):
+        if not ok:
+            self.record("T12 因料而食(图片)", False, "没有回到趴窝,无法开始")
+            self._after(0.3, self.t13)
+            return
+        img = self.tmp / "喂龙的小图.png"
+        img.write_bytes(b"\x89PNG fake data")
+        urls = [QUrl.fromLocalFile(str(img))]
+        synth_enter(self.win, urls, QPointF(310, 230))
+        synth_drop(self.win, urls, QPointF(310, 230))
+        self._wait_phase(PHASE_CHEW, 5, self._t12_check)
+
+    def _t12_check(self, reached):
+        food = (self.win._pf.perf or {}).get("food") or {}
+        line = self.win._chew_bubble_text() or ""
+        ok = reached and food.get("kind") == "image" \
+            and line in self.win.texts.get("food_image", [])
+        self.record("T12 因料而食(图片)", ok,
+                    f"到咀嚼={reached} 类型={food.get('kind')} 台词={line}")
+        self.expected_recycled.append("喂龙的小图.png")
+        self._wait_phase(PHASE_NAP, 10, self._t12_nap)
+
+    def _t12_nap(self, reached):
+        gone = not (self.tmp / "喂龙的小图.png").exists()
+        self.record("T12b 图片吃掉进回收站", reached and gone,
+                    f"回趴窝={reached} 原位置消失={gone}")
+        self._after(0.3, self.t13)
+
+    def t13(self):
+        empty = self.tmp / "空的饼干.txt"
+        empty.write_text("", encoding="utf-8")
+        urls = [QUrl.fromLocalFile(str(empty))]
+        synth_enter(self.win, urls, QPointF(310, 230))
+        synth_drop(self.win, urls, QPointF(310, 230))
+        self._wait_phase(PHASE_CHEW, 5, self._t13_check)
+
+    def _t13_check(self, reached):
+        food = (self.win._pf.perf or {}).get("food") or {}
+        line = self.win._chew_bubble_text() or ""
+        ok = reached and food.get("kind") == "empty" \
+            and line in self.win.texts.get("food_empty", [])
+        self.record("T13 因料而食(空文件)", ok,
+                    f"到咀嚼={reached} 类型={food.get('kind')} 台词={line}")
+        self.expected_recycled.append("空的饼干.txt")
+        self._wait_phase(PHASE_NAP, 10, self._t13_nap)
+
+    def _t13_nap(self, reached):
+        gone = not (self.tmp / "空的饼干.txt").exists()
+        self.record("T13b 空文件吃掉进回收站", reached and gone,
+                    f"回趴窝={reached} 原位置消失={gone}")
         self._after(0.3, self.finish)
 
     # T8: 回收站用户视角核对(COM枚举原位置)

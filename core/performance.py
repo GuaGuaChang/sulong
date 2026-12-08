@@ -12,7 +12,9 @@ import os
 from PySide6.QtCore import QPointF, QTimer
 
 from anim import timeline as tl
+from core import texts as textsmod
 from core.deleter import TrashWorker, drive_is_fixed
+from core.food import chew_duration, profile as food_profile
 from core.icon_fetch import file_icon, icon_colors
 
 PHASE_NAP = "nap"
@@ -98,7 +100,8 @@ class Performance:
         elif ph == PHASE_CHEW:
             m = win._sprite_motion()
             mouth = win._anchor_now("mouth", m)
-            sq = tl.pulse(tl.clamp01(self.phase_t / CHEW_DUR), 2.6)
+            dur = self.chew_dur_now()
+            sq = tl.pulse(tl.clamp01(self.phase_t / dur), 2.6)
             if self._prev_chew_sq > 0.92 >= sq and self.phase_t > 0.04:
                 colors = self.perf["colors"][self._phase_idx] if self.perf else []
                 win.particles.crumbs(mouth, colors, n=3)
@@ -156,6 +159,14 @@ class Performance:
         res = (self.perf or {}).get("result") or []
         return {r["path"] for r in res if not r["ok"]}
 
+    def chew_dur_now(self) -> float:
+        """当前正在嚼的这一口的时长(P1-8 按画像变化;无演出时用通用值)"""
+        if self.perf and self._phase_idx is not None:
+            durs = self.perf.get("chew_durs")
+            if durs and 0 <= self._phase_idx < len(durs):
+                return durs[self._phase_idx]
+        return CHEW_DUR
+
     def on_trash_result(self, results: list):
         if self.perf is not None:
             self.perf["result"] = results
@@ -187,11 +198,14 @@ class Performance:
         # 安全闸:U盘/网络盘可能没有回收站,send2trash会真删——整单拒收
         if not force_fail and any(not drive_is_fixed(p) for p in paths):
             self.enter_phase(PHASE_NAP, None)
-            self.win.flash("U盘/网络盘的文件素龙不敢吃,怕真删~")
+            self.win.flash(textsmod.pick(self.win.texts, "reject_usb"))
             return
         icons = [file_icon(p) for p in paths]
         shown = icons[:MAX_SHOWN_ICONS]
         colors = [icon_colors(ic) for ic in shown]
+        # P1-8 食料画像:类型/大小/逐口咀嚼时长
+        prof = food_profile(paths, self.win.cfg)
+        chew_durs = [chew_duration(s, CHEW_DUR) for s in prof["sizes"]]
         self.perf = {
             "paths": paths,
             "icons": shown,
@@ -200,6 +214,8 @@ class Performance:
             "drop_pos": QPointF(drop_pos),
             "result": None,
             "force_fail": force_fail,
+            "food": prof,
+            "chew_durs": chew_durs,
         }
         if force_fail:
             fake = [{"path": p, "ok": False, "err": "文件被占用啦 (测试)"} for p in paths]
@@ -212,7 +228,8 @@ class Performance:
         seq = []
         for i in range(len(shown)):
             seq.append({"name": PHASE_FLIGHT, "dur": FLIGHT_DUR, "idx": i})
-            seq.append({"name": PHASE_CHEW, "dur": CHEW_DUR, "idx": i})
+            # P1-8:咀嚼时长按该口文件大小变化(大文件多嚼,小文件快嚼)
+            seq.append({"name": PHASE_CHEW, "dur": chew_durs[i], "idx": i})
         seq.append({"name": PHASE_SWALLOW, "dur": 0.20})
         first = seq.pop(0)     # 第一项作为当前阶段,避免首飞播两遍
         self._seq = seq
