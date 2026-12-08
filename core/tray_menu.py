@@ -1,0 +1,115 @@
+# -*- coding: utf-8 -*-
+"""托盘菜单(ENG-1 从 pet_window 拆出,纯重构行为不变):
+重置位置 / 贴边吸附开关 / 全屏隐藏开关 / 开机自启 / 退出。
+"""
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+
+from anim.sprites import SpriteBank  # noqa: F401  确保素材模块可用
+from core import config as cfgmod
+from core.autostart import autostart_command, autostart_is_on, autostart_set
+from core.version import APP_NAME, VERSION_TAG
+
+
+class TrayMenu:
+    """托盘图标与菜单。窗口持有本对象;行为直接作用在窗口/吸附/在场模块上。"""
+
+    def __init__(self, win):
+        self.win = win
+        icon_pm = win.sprites.scaled("nap", 64)
+        icon_pm = icon_pm.scaled(48, 48, Qt.AspectRatioMode.KeepAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+        self._tray = QSystemTrayIcon(QIcon(icon_pm), win)
+        # 悬停提示体现版本号(发布规范:产物与运行态都要可识别版本)
+        self._tray.setToolTip(f"{APP_NAME} {VERSION_TAG}")
+
+        menu = QMenu()
+        act_reset = menu.addAction("重置位置(右下角)")
+        act_reset.triggered.connect(self._reset_pos)
+
+        act_dock = menu.addAction("贴边自动吸附隐藏")
+        act_dock.setCheckable(True)
+        act_dock.setChecked(win._dock.enabled)
+        act_dock.triggered.connect(self._toggle_dock)
+
+        act_presence = menu.addAction("全屏/切换桌面时隐藏")
+        act_presence.setCheckable(True)
+        act_presence.setChecked(win._presence_enabled)
+        act_presence.triggered.connect(self._toggle_presence)
+
+        size_menu = menu.addMenu("大小")
+        self._size_actions = {}
+        for label, h in (("小(75%)", 142), ("中(100%)", 190), ("大(125%)", 238)):
+            act = size_menu.addAction(label)
+            act.setCheckable(True)
+            act.setChecked(int(win.cfg.get("pet_height", 190)) == h)
+            act.triggered.connect(lambda _=False, hh=h: self._set_size(hh))
+            self._size_actions[h] = act
+
+        act_autostart = menu.addAction("开机自启")
+        act_autostart.setCheckable(True)
+        act_autostart.setChecked(autostart_is_on())
+        act_autostart.triggered.connect(self._toggle_autostart)
+
+        menu.addSeparator()
+        act_quit = menu.addAction("退出")
+        act_quit.triggered.connect(self._quit)
+
+        self._tray.setContextMenu(menu)
+        self._tray.show()
+
+    # ================= 行为 =================
+    def _reset_pos(self):
+        win = self.win
+        win._dock.edge, win._dock.state = None, "free"
+        win._dock.stop_animation()
+        win.cfg["position"] = None
+        win._place_window()
+        win._dock.apply_z_order()
+        win._save_position()
+        win.flash("挪回右下角啦~")
+
+    def _toggle_dock(self, checked):
+        win = self.win
+        win._dock.enabled = checked
+        win.cfg["edge_dock"] = checked
+        cfgmod.save(win.cfg)
+        if not checked and win._dock.edge is not None:
+            # 已停靠的素龙回到完全可见位置
+            win._dock.edge, win._dock.state = None, "free"
+            win._dock.stop_animation()
+            win.move(win._dock.clamped_home())
+            win._dock.apply_z_order()
+            win._save_position()
+        win.flash("贴边吸附开启,拖到边上试试~" if checked else "贴边吸附已关闭")
+
+    def _toggle_presence(self, checked):
+        win = self.win
+        win._presence_enabled = checked
+        win.cfg["presence_hide"] = checked
+        cfgmod.save(win.cfg)
+        if not checked and win._presence_hidden:
+            win._presence_restore()
+        win.flash("全屏时会躲起来啦~" if checked else "全屏隐藏已关闭")
+
+    def _set_size(self, h):
+        win = self.win
+        win.apply_size(h)
+        for hh, act in self._size_actions.items():
+            act.setChecked(hh == int(h))
+        win.flash("变小一只啦~" if h < 190 else
+                  ("还是原来大小~" if h == 190 else "变大一只啦~"))
+
+    def _toggle_autostart(self, checked):
+        win = self.win
+        ok = autostart_set(checked, autostart_command())
+        win.cfg["autostart"] = checked
+        cfgmod.save(win.cfg)
+        win.flash("开机自启已开启~" if checked else "开机自启已关闭")
+        if not ok:
+            win.flash("自启设置失败,权限不足?")
+
+    def _quit(self):
+        self.win._save_position()
+        self.win.quit_requested.emit()

@@ -1,0 +1,17 @@
+# 构建产物与打包输出
+/build/
+/dist/
+*.spec
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 本机运行时配置(位置、所在屏等个人状态,不进仓库)
+/config.json
+
+# 测试与校准过程的输出图;回归基线和锚点校准图保留
+assets/report/*
+!assets/report/anchor_calibration.png
+!assets/report/anchor_calibration_v2.png
+!assets/report/selftest_baseline_eng1/

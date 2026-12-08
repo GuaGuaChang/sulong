@@ -1,0 +1,17 @@
+[selftest] start
+[grab] 01_nap -> ok=True
+[check] hover: hover 期望 hover, 实际 hover
+[grab] 02_hover_wake -> ok=True
+[grab] 03_flight -> ok=True
+[grab] 04_chew_mid -> ok=True
+[grab] 05_swallow -> ok=True
+[grab] 06_pat -> ok=True
+[grab] 07_burp_mist -> ok=True
+[verify] 文件已从原位置消失: 2/2
+[verify] send2trash结果: [{'err': '', 'ok': True, 'path': 'C:\\Users\\阿澈\\AppData\\Local\\Temp\\sulong_test_ej_v1q56\\素龙的测试文件.txt'}, {'err': '', 'ok': True, 'path': 'C:\\Users\\阿澈\\AppData\\Local\\Temp\\sulong_test_ej_v1q56\\素龙的测试文件夹'}]
+[PASS] 成功路径: 文件全部进回收站, 原位置消失
+[grab] 08_back_to_nap -> ok=True
+[grab] 09_err_chew -> ok=True
+[grab] 10_spit_back -> ok=True
+[PASS] 失败路径: 文件原地无损, 已被吐回
+[grab] 11_final_nap -> ok=True

@@ -1,0 +1,4 @@
+# 文本文件统一用 LF 换行(仓库内外一致),二进制素材不做任何转换
+* text=auto eol=lf
+*.png binary
+*.ico binary

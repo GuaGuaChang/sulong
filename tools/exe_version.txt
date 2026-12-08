@@ -1,0 +1,35 @@
+# UTF-8
+#
+# 本文件由 tools/build_exe.py 按 core/version.py 自动生成,勿手改。
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 1, 0, 0),
+    prodvers=(1, 1, 0, 0),
+    mask=0x3F,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0),
+  ),
+  kids=[
+    StringFileInfo(
+      [
+        StringTable(
+          "080404b0",
+          [
+            StringStruct("CompanyName", "罗曼城"),
+            StringStruct("FileDescription", "罗曼城·素龙 —— 吃文件的桌宠"),
+            StringStruct("FileVersion", "1.1.0 (LS-1.1.0)"),
+            StringStruct("InternalName", "SulongMunch"),
+            StringStruct("LegalCopyright", "© 2026 罗曼城"),
+            StringStruct("OriginalFilename", "素龙.exe"),
+            StringStruct("ProductName", "罗曼城·素龙"),
+            StringStruct("ProductVersion", "LS-1.1.0"),
+          ],
+        )
+      ]
+    ),
+    VarFileInfo([VarStruct("Translation", [2052, 1200])]),
+  ],
+)
