@@ -3,7 +3,6 @@
 import sys
 from pathlib import Path
 
-from PIL import Image as PILImage
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtGui import QColor, QImage, QPixmap
 
@@ -62,8 +61,12 @@ class SpriteBank:
 
     def _sample_mouth_ring(self, png_path: Path) -> tuple:
         """在嘴锚点外圈采样身体主色(跳过深色嘴洞),供闭嘴补丁上色"""
-        im = PILImage.open(png_path).convert("RGBA")
-        w, h = im.size
+        # ENG-5:改用 QImage 取色,主程序不再依赖 Pillow
+        im = QImage(str(png_path)).convertToFormat(
+            QImage.Format.Format_RGBA8888)
+        if im.isNull():
+            return (246, 197, 206)  # 素龙身体粉,兜底
+        w, h = im.width(), im.height()
         fx, fy = self._anchors["eat_full"]["mouth"]
         cx, cy = fx * w, fy * h
         rs, ge, bs, n = 0, 0, 0, 0
@@ -75,7 +78,8 @@ class SpriteBank:
                     continue
                 if not (0 <= x < w and 0 <= y < h):
                     continue
-                r, g, b, a = im.getpixel((x, y))
+                c = im.pixelColor(x, y)
+                r, g, b, a = c.red(), c.green(), c.blue(), c.alpha()
                 if a > 200 and max(r, g, b) > 90:
                     rs += r; ge += g; bs += b; n += 1
         if n == 0:

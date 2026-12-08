@@ -28,8 +28,18 @@ def sh(*cmd, capture=True):
 
 
 def kill_pets():
-    for name in ("pythonw.exe", "素龙.exe"):
-        subprocess.run(["taskkill", "/IM", name, "/F"], capture_output=True)
+    """只结束素龙自身进程(ENG-5):素龙.exe 按映像名;pythonw.exe 按命令行
+    匹配本项目 main.py 精确结束,不再误杀本机其它 pythonw 程序。"""
+    subprocess.run(["taskkill", "/IM", "素龙.exe", "/F"], capture_output=True)
+    pattern = f"*{ROOT}*main.py*"
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
+          f"Where-Object {{ $_.CommandLine -like '{pattern}' }} | "
+          "Select-Object -ExpandProperty ProcessId")
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                       capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    for pid in re.findall(r"\d+", r.stdout or ""):
+        subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True)
 
 
 def set_version(v: str):
@@ -65,7 +75,9 @@ def restart_pet():
     pyw = Path(sys.executable).with_name("pythonw.exe")
     if not pyw.exists():
         pyw = Path(sys.executable)
-    subprocess.Popen([str(pyw), "main.py"], cwd=str(ROOT),
+    # 绝对路径启动(ENG-5):kill_pets 按命令行里的项目路径精确匹配,
+    # 相对路径会让重启后的素龙无法被识别
+    subprocess.Popen([str(pyw), str(ROOT / "main.py")], cwd=str(ROOT),
                      creationflags=0x00000008)   # DETACHED_PROCESS
 
 

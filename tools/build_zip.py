@@ -70,8 +70,9 @@ def main():
         z.write(exe, "素龙.exe")
         z.writestr("使用说明.txt", readme)
     size_mb = out.stat().st_size / 1024 / 1024
+    exe_mb = exe.stat().st_size / 1024 / 1024
     print(f"[zip] 完成: {out}")
-    print(f"[zip] 体积 {size_mb:.1f} MB(zip内exe约65MB,解压后使用)")
+    print(f"[zip] 体积 {size_mb:.1f} MB(zip内exe约{exe_mb:.1f}MB,解压后使用)")
 
 
 if __name__ == "__main__":
