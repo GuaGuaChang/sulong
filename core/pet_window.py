@@ -176,6 +176,12 @@ class PetWindow(QWidget):
         self._presence_hidden = False
         self._presence_t = 0.0
 
+        # 隐身/会议模式(P1-9):手动隐身 + 自动隐身(演示/勿扰),
+        # 与在场隐藏并列——任一为真即藏,全部解除才恢复;隐身不写入配置
+        self._stealth = False
+        self._auto_stealth = False
+        self._auto_stealth_enabled = bool(self.cfg.get("auto_stealth", True))
+
         # 点击穿透(缓存窗口句柄和精灵alpha图)
         self._hwnd_val = None
         self._hit_images = {}
@@ -473,8 +479,9 @@ class PetWindow(QWidget):
             self._topmost_t = 0.0
             if not self._presence_hidden:
                 self._assert_topmost()
-        # 在场检测:全屏/其它虚拟桌面 -> 躲起来;恢复 -> 回来
-        if self._presence_enabled:
+        # 在场检测 + 隐身轮询:全屏/虚拟桌面(P0-1)、手动/自动隐身(P1-9)
+        if self._presence_enabled or self._auto_stealth_enabled \
+                or self._stealth:
             self._presence_t += dt
             if self._presence_t >= PRESENCE_POLL:
                 self._presence_t = 0.0
@@ -540,8 +547,8 @@ class PetWindow(QWidget):
 
     # ================= 音效(P1-6) =================
     def _sound_muted(self) -> bool:
-        """自动静音:在场隐藏(全屏/其它桌面)中一律不发声;P1-9 隐身再追加"""
-        return self._presence_hidden
+        """自动静音:在场隐藏(全屏/其它桌面)与隐身(P1-9)中一律不发声"""
+        return self._presence_hidden or self._stealth or self._auto_stealth
 
     def _play_sound(self, name: str):
         """播放音效:托盘开关关闭/静音/失败全部静默,不影响任何主流程"""
@@ -588,6 +595,9 @@ class PetWindow(QWidget):
 
 
     def dragEnterEvent(self, ev):
+        if self._stealth or self._auto_stealth or self._presence_hidden:
+            ev.ignore()      # P1-9:隐身期间不响应投喂(拖着文件也不出来)
+            return
         if not ev.mimeData().hasUrls():
             ev.ignore()
             return
@@ -1016,42 +1026,58 @@ class PetWindow(QWidget):
         self._flash_t = 0.0
         self._flash_dur = secs
 
-    # ================= 在场隐藏(全屏/其它桌面) =================
+    # ================= 在场隐藏 + 隐身(P0-1/P1-9) =================
     def _presence_poll(self):
-        hwnd = self._hwnd_val
-        if not hwnd:
+        """统一轮询:任一隐藏标志为真即藏,全部解除才恢复(restore 入口
+        不会被另一方误触发)。手动隐身期间暂停全部检测;自动隐身期间
+        暂停全屏检测、但继续轮询演示/勿扰信号以便感知解除。"""
+        if not self._hwnd_val:
             return
-        try:
-            hidden, _why = presence.should_hide(hwnd)
-        except Exception:
-            return
-        if hidden:
-            if not self._presence_hidden and self.isVisible() \
-                    and self.phase == PHASE_NAP and self._drag_win_off is None:
-                # 演出/拖动中不打断,回趴窝后下一轮再处理
-                self._presence_suppress()
-        elif self._presence_hidden:
-            self._presence_restore()
+        if not self._stealth:
+            busy = self.phase != PHASE_NAP or self._drag_win_off is not None
+            if self._presence_enabled and not self._auto_stealth:
+                try:
+                    hidden, _why = presence.should_hide(self._hwnd_val)
+                except Exception:
+                    hidden = False
+                # 演出/拖动中不打断,回趴窝后下一轮再隐(P0-1 原语义)
+                self._presence_hidden = bool(hidden) if not busy \
+                    else self._presence_hidden and hidden
+            if self._auto_stealth_enabled:
+                auto = presence.presentation_active()
+                self._auto_stealth = bool(auto) if not busy \
+                    else self._auto_stealth and auto
+            else:
+                self._auto_stealth = False
+        self._apply_visibility()
+        self._tray_menu.update_tooltip()
 
-    def _presence_suppress(self):
-        """全屏程序出现/用户去了其它桌面:整体隐身"""
-        self._dock.stop_animation()
-        self._dock.reset_linger()
-        self.hide()
-        self._presence_hidden = True
+    def _apply_visibility(self):
+        """统一可见性入口(P1-9):手动隐身/自动隐身/在场隐藏任一为真即藏,
+        全部解除才恢复;恢复时按吸附状态原位回归"""
+        want_hidden = self._stealth or self._auto_stealth \
+            or self._presence_hidden
+        if want_hidden and self.isVisible():
+            self._dock.stop_animation()
+            self._dock.reset_linger()
+            self.hide()
+        elif not want_hidden and not self.isVisible():
+            if self._dock.enabled and self._dock.edge is not None \
+                    and self._dock.state == "peek":
+                self.move(self._dock.target_pos("peek"))
+            else:
+                self.move(self._dock.clamped_home())
+            self._dock.reset_linger()
+            self.show()
+            self._dock.apply_z_order()
+            self._on_appear(False)   # 恢复可见=一次"出现":欢迎/问候(P1-7)
 
-    def _presence_restore(self):
-        """回到桌面且无全屏:按吸附状态原位回来"""
-        self._presence_hidden = False
-        if self._dock.enabled and self._dock.edge is not None \
-                and self._dock.state == "peek":
-            self.move(self._dock.target_pos("peek"))
-        else:
-            self.move(self._dock.clamped_home())
-        self._dock.reset_linger()
-        self.show()
-        self._dock.apply_z_order()
-        self._on_appear(False)      # 恢复可见=一次"出现":欢迎/问候(P1-7)
+    def toggle_stealth(self) -> bool:
+        """P1-9 手动隐身/恢复(托盘左键或菜单),不写入配置,重启恢复可见"""
+        self._stealth = not self._stealth
+        self._apply_visibility()
+        self._tray_menu.update_tooltip()
+        return self._stealth
 
     # ================= 测试钩子 =================
     def simulate_hover(self):

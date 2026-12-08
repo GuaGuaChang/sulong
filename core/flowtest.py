@@ -17,6 +17,7 @@
   T14 首次欢迎:welcome演出恰一次+滑入+回趴窝,再次出现不重播(P1-7)
   T15 时段问候:注入时钟5时段各出对应台词;久别/非久别分别出/不出回归台词(P1-7)
   T16 音效调用点:投喂触发咀嚼/吞咽/打嗝音效(计数后端断言,P1-6)
+  T17 隐身/恢复:toggle隐藏->拖文件不唤出->静音->恢复原位;自动隐身打桩(P1-9)
 报告: assets/report/flowtest/report.json + 截图
 """
 import ctypes
@@ -33,7 +34,7 @@ from PySide6.QtGui import (QDragEnterEvent, QDragLeaveEvent, QDropEvent,
 from PySide6.QtWidgets import QApplication
 
 from core import config as cfgmod
-from core import sounds
+from core import presence, sounds
 from core.pet_window import (PHASE_CHEAD, PHASE_CHEW, PHASE_NAP, PHASE_ROLL,
                              PHASE_WELCOME)
 
@@ -541,6 +542,46 @@ class FlowTestDriver:
                     f"swallow={plays.count('swallow')} burp={plays.count('burp')}")
         self.expected_recycled.append("响亮的饼干.wav")
         sounds.reset_backend()
+        self._after(0.3, self.t17)
+
+    # T17: 隐身/恢复(P1-9)
+    def t17(self):
+        win = self.win
+        self._t17_pos = (win.pos().x(), win.pos().y())
+        win._presence_enabled = False        # 测试模式本就停用,显式确认
+        win.toggle_stealth()
+        hidden = not win.isVisible() and win._stealth
+        # 拖文件靠近:不唤出(隐身中不响应投喂)
+        md_urls = [QUrl.fromLocalFile(str(self.tmp / "隐身时不吃的饼干.txt"))]
+        synth_enter(win, md_urls, QPointF(310, 230))
+        still_hidden = not win.isVisible() and win.phase == PHASE_NAP
+        QApplication.sendEvent(win, QDragLeaveEvent())
+        # 隐身期间音效静音
+        self._snd_plays = []
+        sounds.set_backend(lambda p: self._snd_plays.append(p), lambda: None)
+        win._play_sound("purr")
+        silent = len(self._snd_plays) == 0
+        sounds.reset_backend()
+        win.toggle_stealth()
+        restored = win.isVisible() \
+            and (win.pos().x(), win.pos().y()) == self._t17_pos
+        # 自动隐身(演示/勿扰打桩):poll 隐藏 -> 解除 poll 恢复
+        real_pa = presence.presentation_active
+        try:
+            presence.presentation_active = lambda: True
+            win._presence_poll()
+            auto_hidden = not win.isVisible() and win._auto_stealth
+            presence.presentation_active = lambda: False
+            win._presence_poll()
+            auto_restored = win.isVisible() and not win._auto_stealth
+        finally:
+            presence.presentation_active = real_pa
+        ok = hidden and still_hidden and silent and restored \
+            and auto_hidden and auto_restored
+        self.record("T17 隐身/恢复", ok,
+                    f"隐身={hidden} 拖文件不唤出={still_hidden} 静音={silent} "
+                    f"恢复原位={restored} 自动隐身={auto_hidden} "
+                    f"自动恢复={auto_restored}")
         self.finish()
 
     # T8: 回收站用户视角核对(COM枚举原位置)

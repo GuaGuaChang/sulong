@@ -39,6 +39,19 @@ class TrayMenu:
         act_presence.setChecked(win._presence_enabled)
         act_presence.triggered.connect(self._toggle_presence)
 
+        # 隐身/会议模式(P1-9):左键单击托盘也可切换
+        act_stealth = menu.addAction("隐身(开会/投屏时用)")
+        act_stealth.setCheckable(True)
+        act_stealth.setChecked(win._stealth)
+        act_stealth.triggered.connect(self._toggle_stealth)
+        self._act_stealth = act_stealth
+
+        act_auto = menu.addAction("演示/勿扰时自动隐身")
+        act_auto.setCheckable(True)
+        act_auto.setChecked(bool(win.cfg.get("auto_stealth", True)))
+        act_auto.triggered.connect(self._toggle_auto_stealth)
+        self._act_auto = act_auto
+
         size_menu = menu.addMenu("大小")
         self._size_actions = {}
         for label, h in (("小(75%)", 142), ("中(100%)", 190), ("大(125%)", 238)):
@@ -63,7 +76,14 @@ class TrayMenu:
         act_quit.triggered.connect(self._quit)
 
         self._tray.setContextMenu(menu)
+        # P1-9:托盘左键单击 = 隐身/恢复切换
+        self._tray.activated.connect(self._on_tray_activated)
         self._tray.show()
+
+    def _on_tray_activated(self, reason):
+        from PySide6.QtWidgets import QSystemTrayIcon
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self._toggle_stealth()
 
     # ================= 行为 =================
     def _reset_pos(self):
@@ -97,9 +117,34 @@ class TrayMenu:
         win.cfg["presence_hide"] = checked
         cfgmod.save(win.cfg)
         if not checked and win._presence_hidden:
-            win._presence_restore()
+            win._presence_hidden = False
+            win._apply_visibility()
         win.flash(texts.pick(
             win.texts, "tray_presence_on" if checked else "tray_presence_off"))
+
+    # ================= 隐身/会议模式(P1-9) =================
+    def _toggle_stealth(self):
+        now_hidden = self.win.toggle_stealth()
+        self._act_stealth.setChecked(now_hidden)
+
+    def _toggle_auto_stealth(self, checked):
+        win = self.win
+        win.cfg["auto_stealth"] = bool(checked)
+        win._auto_stealth_enabled = bool(checked)
+        cfgmod.save(win.cfg)
+        if not checked:
+            win._auto_stealth = False
+            win._apply_visibility()
+        self.update_tooltip()
+
+    def update_tooltip(self):
+        """托盘悬停提示(P1-9):隐身中标明状态,避免忘记恢复"""
+        tip = f"{APP_NAME} {VERSION_TAG}"
+        if self.win._stealth:
+            tip += "(隐身中,左键点我恢复)"
+        elif self.win._auto_stealth:
+            tip += "(隐身中:演示/勿扰)"
+        self._tray.setToolTip(tip)
 
     def _set_size(self, h):
         win = self.win

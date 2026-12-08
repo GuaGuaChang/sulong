@@ -21,6 +21,8 @@ DEFAULTS = {
     "edge_dock": True,         # 拖到屏幕左/右/上边缘自动吸附,鼠标离开滑入隐藏
     "presence_hide": True,     # 其它程序全屏或切到其它虚拟桌面时隐藏素龙
     "sound": True,             # 音效开关(P1-6,托盘可切换;隐身/在场隐藏自动静音)
+    "auto_stealth": True,      # 演示模式/勿扰时自动隐身(P1-9,托盘可关闭;
+                               # 手动隐身状态不持久化,重启恢复可见)
     # 待机小动作池(P1-1):nap态每15~40s随机播一个微动作;
     # 呓语台词在 texts.json 的 idle_murmur 键(P1-4)
     "idle_actions": {

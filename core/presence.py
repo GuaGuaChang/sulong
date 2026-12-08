@@ -202,3 +202,27 @@ def should_hide(pet_hwnd):
     except Exception:
         pass
     return (bool(reasons), ",".join(reasons))
+
+
+# ============================================================
+# P1-9 自动隐身信号:演示模式 / 勿扰静默(SHQueryUserNotificationState)
+# ============================================================
+
+def presentation_active() -> bool:
+    """系统处于"演示模式"(PowerPoint/WPS 放映)或系统静默时段(勿扰类)
+    时为 True。SHQueryUserNotificationState,失败一律 False(绝不误伤)。
+    映射(2026-12-08 开发机口径):QUNS_PRESENTATION_MODE(4)=放映,
+    QUNS_QUIET_TIME(6)=系统静默;专注助手各机器映射不同,未覆盖的值由
+    全屏/cloak 信号兜底。"""
+    if sys.platform != "win32":
+        return False
+    try:
+        shell32 = ctypes.windll.shell32
+        state = ctypes.c_int()
+        if shell32.SHQueryUserNotificationState(
+                ctypes.byref(state)) != 0:
+            return False
+        QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME = 4, 6
+        return state.value in (QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME)
+    except Exception:
+        return False
