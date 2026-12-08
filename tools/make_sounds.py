@@ -44,7 +44,7 @@ def env(i, n, attack=0.008, release=0.4):
 
 
 def burst(dur, vol=0.5, decay=18.0, seed=1):
-    """噪声脉冲(咔嚓/沙沙):指数衰减的白噪声"""
+    """噪声脉冲(已废弃,留作参考;所有音效改用 soft_noise 轻柔口径)"""
     rng = random.Random(seed)
     return [rng.uniform(-1, 1) * vol * math.exp(-decay * x) *
             env(i, len(t(dur)))
@@ -122,35 +122,34 @@ def main():
         samples.append(math.sin(2 * math.pi * f * x) * 0.30 *
                        env(i, len(t(0.32)), 0.006, 0.35))
     write_wav("burp", lowpass(samples, 600))
-    # 摸头呼噜:低频+颤幅
+    # 摸头呼噜:低频+颤幅(加低通保险,2026-12-08 全员轻柔化)
     purr = [math.sin(2 * math.pi * 52 * x) *
-            (0.6 + 0.4 * math.sin(2 * math.pi * 24 * x)) * 0.32 *
+            (0.6 + 0.4 * math.sin(2 * math.pi * 24 * x)) * 0.30 *
             env(i, len(t(0.36)), 0.02, 0.3)
             for i, x in enumerate(t(0.36))]
-    write_wav("purr", purr)
-    # 挠痒痒:三声轻快"咯咯"
-    write_wav("tickle", mix(tone(620, 0.05, 0.4, decay=10),
-                            tone(780, 0.05, 0.42, decay=10),
-                            tone(980, 0.06, 0.44, decay=9)))
-    # 打滚彩蛋:上行琶音+闪光
-    write_wav("roll", mix(tone(523, 0.09, 0.4, decay=4),
-                          tone(659, 0.09, 0.42, decay=4),
-                          tone(784, 0.09, 0.44, decay=4),
-                          overlay(tone(1046, 0.16, 0.42, decay=5),
-                                  burst(0.16, 0.10, 30, seed=11))))
-    # 贴边滑入/滑出:很轻的一声"咻"
-    whoosh = []
-    n = len(t(0.18))
+    write_wav("purr", lowpass(purr, 320))
+    # 挠痒痒:三声轻快"咯咯"(降峰值+圆滑,去掉发"哔"感的生硬正弦)
+    blips = mix(tone(560, 0.055, 0.28, decay=13),
+                tone(700, 0.055, 0.30, decay=13),
+                tone(860, 0.06, 0.32, decay=12))
+    write_wav("tickle", lowpass(blips, 1100))
+    # 打滚彩蛋:上行琶音+轻柔闪光(soft_noise 替代未滤波白噪声)
+    write_wav("roll", mix(tone(523, 0.10, 0.28, decay=5),
+                          tone(659, 0.10, 0.30, decay=5),
+                          tone(784, 0.10, 0.31, decay=5),
+                          overlay(tone(1046, 0.16, 0.28, decay=6),
+                                  soft_noise(0.16, 0.07, 26, 1400, seed=11))))
+    # 贴边滑入/滑出:很轻的一声"咻"(低通噪声;幅度补偿低通衰减,
+    # 目标成品峰值~0.12,"很轻"但仍可闻)
     rng = random.Random(21)
-    for i, x in enumerate(t(0.18)):
-        k = math.sin(math.pi * x / 0.18)
-        hp = rng.uniform(-1, 1) - (rng.uniform(-1, 1) if i > 0 else 0)
-        whoosh.append(hp * 0.16 * k)
-    write_wav("slide", whoosh)
-    # 首次欢迎:两音门铃
-    write_wav("welcome", mix(tone(523, 0.12, 0.4, decay=3),
-                             overlay(tone(659, 0.3, 0.42, decay=2.5),
-                                     tone(1046, 0.3, 0.12, decay=4))))
+    whoosh = [rng.uniform(-1, 1) * 0.30 *
+              math.sin(math.pi * x / 0.18) for x in t(0.18)]
+    write_wav("slide", lowpass(whoosh, 1000))
+    # 首次欢迎:两音门铃(更暖的 784Hz 替代 1046Hz 高音,降峰值+低通)
+    chime = mix(tone(523, 0.12, 0.30, decay=3),
+                overlay(tone(659, 0.30, 0.32, decay=2.5),
+                        tone(784, 0.30, 0.10, decay=3)))
+    write_wav("welcome", lowpass(chime, 1800))
     print("[sounds] 全部完成 ->", OUT)
 
 

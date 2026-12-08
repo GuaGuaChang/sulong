@@ -56,17 +56,23 @@ class Counter:
 cnt = Counter()
 sounds.set_backend(cnt.play, cnt.stop)
 
-# ---- 1. 素材齐全 ----
+# ---- 1. 素材齐全(且符合轻柔口径:峰值≤0.32,2026-12-08 用户要求) ----
+import struct as _struct
+
 for name in NAMES:
     p = sounds.wav_path(name)
     ok = False
     try:
         with wave.open(str(p)) as w:
             dur = w.getnframes() / w.getframerate()
-            ok = 0.05 <= dur <= 1.0 and w.getframerate() == 44100
+            frames = w.readframes(w.getnframes())
+            peak = max(abs(v) for v in
+                       _struct.unpack(f"<{len(frames)//2}h", frames)) / 32767
+            ok = 0.05 <= dur <= 1.0 and w.getframerate() == 44100 \
+                and peak <= 0.32
     except Exception:
         ok = False
-    check(f"[素材] {name}.wav 有效", ok)
+    check(f"[素材] {name}.wav 有效且轻柔(峰值≤0.32)", ok)
 
 # ---- 2. 播放模块 ----
 sounds._last.clear()
