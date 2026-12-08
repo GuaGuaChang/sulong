@@ -16,7 +16,8 @@ from PySide6.QtWidgets import QApplication
 from core.pet_window import PetWindow
 
 app = QApplication(sys.argv)
-win = PetWindow(enable_presence=False, enable_dock=False)
+win = PetWindow(enable_presence=False, enable_dock=False,
+                  enable_greetings=False)
 win.show()
 app.processEvents()
 

@@ -18,7 +18,8 @@ from PySide6.QtWidgets import QApplication
 from core.pet_window import PetWindow, PHASE_NAP
 
 app = QApplication.instance() or QApplication(sys.argv)
-win = PetWindow(enable_presence=False, enable_dock=False, enable_idle=True)
+win = PetWindow(enable_presence=False, enable_dock=False,
+                  enable_idle=True, enable_greetings=False)
 win.show()
 app.processEvents()
 

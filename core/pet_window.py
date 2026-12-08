@@ -39,7 +39,7 @@ from core.performance import (CHEW_DUR, FLIGHT_DUR, MAX_SHOWN_ICONS,
                               PHASE_CHEAD, PHASE_DIGEST, PHASE_FLIGHT,
                               PHASE_HOVER, PHASE_NAP, PHASE_PAT, PHASE_ROLL,
                               PHASE_SHAKE, PHASE_SPIT, PHASE_SWALLOW,
-                              PHASE_TICKLE, XFADE)
+                              PHASE_TICKLE, PHASE_WELCOME, XFADE)
 from core.tray_menu import TrayMenu
 
 # 供老导入路径继续使用(selftest/flowtest/microtest 从 pet_window 拿这些)
@@ -57,6 +57,11 @@ WIN_H = PET_BOX_H + MARGIN_TOP + MARGIN_BOTTOM        # 350
 PRESENCE_POLL = 0.4      # 全屏/虚拟桌面检测间隔(s)
 ACTIVE_MS = 16           # 演出帧间隔(≈60fps)
 IDLE_MS = 66             # 空闲帧间隔(≈15fps,P0-2 降帧省CPU)
+
+# 问候(P1-7)
+GREET_ABSENT_SECS = 2 * 3600   # 距上次交互超过2小时 -> 久别回归台词
+WELCOME_SLIDE_MS = 0.55        # 欢迎演出从下沿滑入时长(s)
+WELCOME_SLIDE_VISIBLE = 60.0   # 滑入起点露出的高度(px)
 
 # 单击互动(P0-6)
 CLICK_MAX_DIST = 8.0     # 按下到抬起位移阈值:小于它算"单击",否则是拖动
@@ -120,7 +125,7 @@ class PetWindow(QWidget):
     quit_requested = Signal()
 
     def __init__(self, enable_presence=True, enable_dock=True,
-                 enable_idle=True):
+                 enable_idle=True, enable_greetings=True):
         super().__init__()
         self.cfg = cfgmod.load()
         self.texts = textsmod.load(self.cfg)   # P1-4 台词包(启动时读一次)
@@ -143,6 +148,12 @@ class PetWindow(QWidget):
         # 待机小动作池(P1-1:nap态微动作,须先于演出状态机创建)
         self.idle = IdlePlayer(self)
         self.idle.enabled = bool(enable_idle)
+
+        # 首次欢迎 + 时段问候(P1-7;自动化测试默认停用,可单独打开)
+        self.greetings_enabled = bool(enable_greetings)
+        self._last_interact = float(self.cfg.get("last_seen") or time.time())
+        self._greet_hour_override = None      # 测试注入时钟(0~23, None=真实)
+        self._welcome_slide = None            # 欢迎滑入动画 {"y0","y1","t"}
 
         # 演出状态机(ENG-1 拆出)
         self._pf = Performance(self)
@@ -180,6 +191,10 @@ class PetWindow(QWidget):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(16)
+
+        # 首次欢迎(P1-7):启动后1秒触发;测试模式由 main.py 停用
+        if self.greetings_enabled:
+            QTimer.singleShot(1000, lambda: self._on_appear(True))
 
         # 托盘(ENG-1 拆出)
         self._tray_menu = TrayMenu(self)
@@ -317,6 +332,11 @@ class PetWindow(QWidget):
             br = math.sin(2 * math.pi * t / 3.6)
             return {"name": "nap", "rot": 0.0, "sx": 1 - 0.01 * br,
                     "sy": 1 + 0.014 * br, "y": 0.0}
+        if ph == PHASE_WELCOME:
+            # P1-7 首次欢迎:举牌姿态,轻轻起伏
+            bob = math.sin(2 * math.pi * 1.1 * t)
+            return {"name": "welcome", "rot": 0.0,
+                    "sx": 1.0, "sy": 1 + 0.012 * bob, "y": 0.0}
         if ph == PHASE_HOVER:
             u = tl.clamp01(t / 0.32)
             s = tl.lerp(0.84, 1.0, tl.ease_out_back(u))
@@ -458,10 +478,20 @@ class PetWindow(QWidget):
             if self._presence_t >= PRESENCE_POLL:
                 self._presence_t = 0.0
                 self._presence_poll()
+        # 欢迎滑入动画(P1-7):从底缘升到原位,期间吸附节拍让路
+        if self._welcome_slide is not None:
+            s = self._welcome_slide
+            s["t"] += dt
+            u = tl.clamp01(s["t"] / WELCOME_SLIDE_MS)
+            y = tl.lerp(s["y0"], s["y1"], tl.ease_out_cubic(u))
+            self.move(self.pos().x(), int(round(y)))
+            if u >= 1.0:
+                self._welcome_slide = None
         # 边缘吸附节拍
         if self._dock.enabled and self._dock.edge is not None \
                 and self.isVisible() and not self._presence_hidden \
-                and self._drag_win_off is None:
+                and self._drag_win_off is None \
+                and self._welcome_slide is None:
             self._dock.tick(dt)
         # 演出状态机(阶段推进/副作用/交叉淡入)
         self._pf.tick(dt)
@@ -481,7 +511,67 @@ class PetWindow(QWidget):
         if self._timer.interval() != desired:
             self._timer.setInterval(desired)
 
-    # ================= 拖拽事件 =================
+    # ================= 首次欢迎 + 时段问候(P1-7) =================
+    def _local_hour(self) -> int:
+        """本地小时(0~23);测试可注入 _greet_hour_override"""
+        if self._greet_hour_override is not None:
+            return int(self._greet_hour_override) % 24
+        return time.localtime().tm_hour
+
+    @staticmethod
+    def _greeting_key(hour: int) -> str:
+        """时段 -> greeting 键:6~11早安/11~14午安/14~18下午/18~23晚上/其余深夜"""
+        if 6 <= hour < 11:
+            return "greeting_morning"
+        if 11 <= hour < 14:
+            return "greeting_noon"
+        if 14 <= hour < 18:
+            return "greeting_afternoon"
+        if 18 <= hour < 23:
+            return "greeting_evening"
+        return "greeting_night"
+
+    def _touch_interact(self):
+        """记录最近交互时间(投喂/摸头/拖动),持久化供久别回归判定"""
+        self._last_interact = time.time()
+        self.cfg["last_seen"] = self._last_interact
+        cfgmod.save(self.cfg)
+
+    def _play_welcome(self):
+        """首次启动演出:标记welcomed -> welcome精灵两句台词 -> 底缘滑入"""
+        self.cfg["welcomed"] = True
+        cfgmod.save(self.cfg)
+        self._pf.start_welcome()
+        # 从屏幕底缘滑入(已停靠时不滑,吸附定位自会安排);
+        # 终点=当前位置(home_pos 不变)
+        if not (self._dock.enabled and self._dock.edge is not None) \
+                and not self._presence_hidden:
+            avail = self._avail_geometry()
+            y1 = float(self.pos().y())
+            y0 = min(float(avail.bottom()) - WELCOME_SLIDE_VISIBLE,
+                     y1 + avail.height())
+            self._welcome_slide = {"y0": y0, "y1": y1, "t": 0.0}
+            self.move(self.pos().x(), int(y0))
+
+    def _on_appear(self, is_startup: bool):
+        """"出现"时机(启动/从隐藏恢复):首次欢迎优先,其后久别回归,
+        否则时段问候;每次出现最多一条,不打断演出与吸附"""
+        if not self.greetings_enabled or not self.isVisible() \
+                or self._presence_hidden:
+            return
+        if not self.cfg.get("welcomed", False):
+            if self.phase == PHASE_NAP:
+                self._play_welcome()
+            return
+        if self.phase != PHASE_NAP:
+            return
+        if time.time() - self._last_interact > GREET_ABSENT_SECS:
+            self.flash(textsmod.pick(self.texts, "welcome_back"), 2.2)
+            return
+        self.flash(textsmod.pick(
+            self.texts, self._greeting_key(self._local_hour())), 2.2)
+
+
     def dragEnterEvent(self, ev):
         if not ev.mimeData().hasUrls():
             ev.ignore()
@@ -530,6 +620,7 @@ class PetWindow(QWidget):
             self._dock.stop_animation()
             self._dock.reset_linger()
             self._assert_topmost(force=True)   # 抓住素龙:立即回到置顶层
+            self._welcome_slide = None         # 抓住即接管位置(P1-7)
             self._press_local = QPointF(ev.position())
             self._drag_win_off = ev.globalPosition().toPoint() - self.frameGeometry().topLeft()
 
@@ -542,6 +633,7 @@ class PetWindow(QWidget):
             self._drag_win_off = None
             self._dock.after_drag()
             self._save_position()
+            self._touch_interact()             # 拖动也算交互(P1-7久别判定)
             if self._press_local is not None:
                 moved = (ev.position() - self._press_local).manhattanLength()
                 self._press_local = None
@@ -563,6 +655,7 @@ class PetWindow(QWidget):
             self._click_count = 0
         self._click_last = now
         self._click_count += 1
+        self._touch_interact()               # 摸头/挠痒/打滚算交互(P1-7)
         if self._click_count >= CLICK_COMBO_N:
             self._click_count = 0
             self._click_line = textsmod.pick(self.texts, "roll_combo")
@@ -861,6 +954,10 @@ class PetWindow(QWidget):
             text = self._click_line or textsmod.pick(self.texts, "belly_tickle")
         elif ph == PHASE_ROLL:
             text = self._click_line or textsmod.pick(self.texts, "roll_combo")
+        elif ph == PHASE_WELCOME:
+            stage = self._pf.welcome_stage()
+            key = "welcome_line1" if stage <= 0 else "welcome_line2"
+            text = textsmod.pick(self.texts, key)
         if text:
             anchor = self._bubble_anchor(motion)
             alpha = 1.0
@@ -939,6 +1036,7 @@ class PetWindow(QWidget):
         self._dock.reset_linger()
         self.show()
         self._dock.apply_z_order()
+        self._on_appear(False)      # 恢复可见=一次"出现":欢迎/问候(P1-7)
 
     # ================= 测试钩子 =================
     def simulate_hover(self):

@@ -83,7 +83,7 @@ try:
     pack.write_text(json.dumps({"head_pat": ["重启后的新台词~"]},
                                ensure_ascii=False), encoding="utf-8")
     win = PetWindow(enable_presence=False, enable_dock=False,
-                    enable_idle=False)
+                    enable_idle=False, enable_greetings=False)
     check("PetWindow启动时加载台词包", win.texts["head_pat"] == ["重启后的新台词~"])
 finally:
     cfgmod.ROOT = real_root

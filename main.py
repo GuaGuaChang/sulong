@@ -49,10 +49,11 @@ def main():
 
     from core.pet_window import PetWindow
     test_mode = "--selftest" in sys.argv or "--flowtest" in sys.argv
-    # 自动化测试模式下停用吸附/在场隐藏/待机小动作,避免窗口自己挪动或
-    # 微动作干扰截图与阶段判定
+    # 自动化测试模式下停用吸附/在场隐藏/待机小动作/欢迎问候,避免窗口自己
+    # 挪动、微动作或欢迎演出干扰截图与阶段判定(测试可单独重新打开)
     win = PetWindow(enable_presence=not test_mode, enable_dock=not test_mode,
-                    enable_idle=not test_mode)
+                    enable_idle=not test_mode,
+                    enable_greetings=not test_mode)
     win.show()
     win.quit_requested.connect(app.quit)
     # 任何退出路径(测试驱动quit/托盘退出/系统关机)都持久化位置

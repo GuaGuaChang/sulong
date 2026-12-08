@@ -38,7 +38,7 @@ def check(name, cond):
 
 def fresh_win(idle_enabled=True):
     w = PetWindow(enable_presence=False, enable_dock=False,
-                  enable_idle=idle_enabled)
+                  enable_idle=idle_enabled, enable_greetings=False)
     w.show()
     app.processEvents()
     w.idle.rng.seed(SEED)

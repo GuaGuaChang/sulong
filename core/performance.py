@@ -31,6 +31,11 @@ PHASE_SHAKE = "shake"
 PHASE_CHEAD = "click_head"   # 摸头:复用pat精灵+爱心
 PHASE_TICKLE = "tickle"      # 挠痒痒:身体抖动
 PHASE_ROLL = "roll"          # 连击彩蛋:打滚+星星
+# 首次欢迎(P1-7):举"欢迎光临"牌,两句话两个子相
+PHASE_WELCOME = "welcome"
+
+WELCOME_L1_DUR = 2.8         # 第一句("我是素龙~…")时长
+WELCOME_L2_DUR = 2.2         # 第二句("点我的头可以摸摸~")时长
 
 MAX_SHOWN_ICONS = 5
 FLIGHT_DUR, CHEW_DUR = 0.24, 0.38
@@ -188,6 +193,18 @@ class Performance:
                 self._seq = [{"name": PHASE_PAT, "dur": 0.55},
                              {"name": PHASE_BURP, "dur": 0.55}]
 
+    # ================= 首次欢迎演出(P1-7) =================
+    def start_welcome(self):
+        """首次启动演出:welcome精灵两句台词,播完回趴窝。"""
+        self._seq = [{"name": PHASE_WELCOME, "dur": WELCOME_L2_DUR}]
+        self.enter_phase(PHASE_WELCOME, WELCOME_L1_DUR)
+
+    def welcome_stage(self) -> int:
+        """当前在第几句(0=第一句,1=第二句;-1=不在欢迎演出)"""
+        if self.phase != PHASE_WELCOME:
+            return -1
+        return 0 if self._seq else 1
+
     # ================= 拖入演出入口(原 _start_performance) =================
     def start(self, paths: list, drop_pos: QPointF, force_fail=False):
         # QUrl.toLocalFile()给的是正斜杠路径;加\\?\前缀后Windows只认反斜杠,
@@ -195,6 +212,7 @@ class Performance:
         paths = [os.path.normpath(p) for p in paths if p]
         if not paths:
             return
+        self.win._touch_interact()   # 投喂算交互(P1-7 久别判定)
         # 安全闸:U盘/网络盘可能没有回收站,send2trash会真删——整单拒收
         if not force_fail and any(not drive_is_fixed(p) for p in paths):
             self.enter_phase(PHASE_NAP, None)

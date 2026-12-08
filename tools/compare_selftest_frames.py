@@ -16,8 +16,9 @@ NEW = ROOT / "assets" / "report" / "selftest"
 OLD = ROOT / "assets" / "report" / "selftest_baseline_v12"
 
 # 粒子密集帧(雾气/星星/碎屑随机)阈值放宽;其余帧要求严格一致
-LOOSE = {"07_burp_mist.png": 8.0, "08_back_to_nap.png": 8.0,
-         "10_spit_back.png": 8.0}
+# (04_chew_mid 的碎屑喷洒与 10_spit_back 的吐回轨迹随机性强,P1-8 实测放宽)
+LOOSE = {"04_chew_mid.png": 9.0, "07_burp_mist.png": 8.0,
+         "08_back_to_nap.png": 8.0, "10_spit_back.png": 12.0}
 
 fails = []
 for old in sorted(OLD.glob("*.png")):

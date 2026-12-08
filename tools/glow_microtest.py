@@ -18,7 +18,7 @@ from core.pet_window import PET_BOX_H, PHASE_PAT, PetWindow
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
 
-win = PetWindow()          # 离屏构造(不show)
+win = PetWindow(enable_greetings=False)  # 离屏构造(不show)
 win._enter_phase(PHASE_PAT, 0.55)
 win.phase_t = 0.28          # k接近1
 

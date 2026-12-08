@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication
 app = QApplication([])
 from core.pet_window import PetWindow
 
-win = PetWindow()
+win = PetWindow(enable_greetings=False)
 win.show()
 
 md = QMimeData()

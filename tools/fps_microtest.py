@@ -21,7 +21,8 @@ from PySide6.QtWidgets import QApplication
 from core.pet_window import ACTIVE_MS, IDLE_MS, PetWindow, PHASE_NAP
 
 app = QApplication.instance() or QApplication(sys.argv)
-win = PetWindow(enable_presence=False, enable_dock=True)
+win = PetWindow(enable_presence=False, enable_dock=True,
+                  enable_greetings=False)
 win.show()
 app.processEvents()
 fails = []

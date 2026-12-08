@@ -21,7 +21,8 @@ from core.pet_window import (MARGIN_X, PET_BOX_W, WIN_H, MARGIN_BOTTOM,
                              PetWindow)
 
 app = QApplication.instance() or QApplication(sys.argv)
-win = PetWindow(enable_presence=False, enable_dock=True)
+win = PetWindow(enable_presence=False, enable_dock=True,
+                       enable_greetings=False)
 win.show()
 app.processEvents()
 dock = win._dock

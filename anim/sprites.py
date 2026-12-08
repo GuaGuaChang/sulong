@@ -28,6 +28,7 @@ class SpriteBank:
             "pat": _load_qpixmap(d / "pat.png"),          # 轻拍肚子(吃饱摸肚)
             "burp": _load_qpixmap(d / "burp.png"),         # 张嘴打嗝
             "eat_toast": _load_qpixmap(d / "eat_toast.png"),  # 啃吐司(P1-1加餐)
+            "welcome": _load_qpixmap(d / "welcome.png"),   # 举欢迎牌(P1-7)
         }
         self._anchors = anchors_cfg
         self._mouth_patch_color = self._sample_mouth_ring(d / "eat_full.png")

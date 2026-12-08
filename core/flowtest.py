@@ -14,6 +14,8 @@
   T11 2.5s内连点5次->打滚彩蛋->回趴窝
   T12 因料而食:喂图片->类型=image+咀嚼气泡为图片台词(P1-8)
   T13 因料而食:喂0字节文件->类型=empty(P1-8)
+  T14 首次欢迎:welcome演出恰一次+滑入+回趴窝,再次出现不重播(P1-7)
+  T15 时段问候:注入时钟5时段各出对应台词;久别/非久别分别出/不出回归台词(P1-7)
 报告: assets/report/flowtest/report.json + 截图
 """
 import ctypes
@@ -30,7 +32,8 @@ from PySide6.QtGui import (QDragEnterEvent, QDragLeaveEvent, QDropEvent,
 from PySide6.QtWidgets import QApplication
 
 from core import config as cfgmod
-from core.pet_window import PHASE_CHEAD, PHASE_CHEW, PHASE_NAP, PHASE_ROLL
+from core.pet_window import (PHASE_CHEAD, PHASE_CHEW, PHASE_NAP, PHASE_ROLL,
+                             PHASE_WELCOME)
 
 # 源码模式=项目根;打包模式=exe旁边(_MEIPASS会被清掉,不能写)
 ROOT = cfgmod.ROOT
@@ -157,8 +160,8 @@ class FlowTestDriver:
     # ---------- 主流程 ----------
     def run(self):
         self._after(0.8, self.t1)
-        # 全局兜底:130秒还没跑完就强制收割(T9-T11点击链路+T12/T13类型分发)
-        QTimer.singleShot(130_000, self._abort)
+        # 全局兜底:150秒还没跑完就强制收割(点击链路+类型分发+欢迎问候)
+        QTimer.singleShot(150_000, self._abort)
 
     # T1: 悬停唤醒 / 拖离回睡
     def t1(self):
@@ -418,6 +421,99 @@ class FlowTestDriver:
         gone = not (self.tmp / "空的饼干.txt").exists()
         self.record("T13b 空文件吃掉进回收站", reached and gone,
                     f"回趴窝={reached} 原位置消失={gone}")
+        self._after(0.3, self.t14)
+
+    # T14: 首次欢迎演出(测试模式默认停用问候,这里单独打开覆盖)
+    def t14(self):
+        win = self.win
+        self._greetings_was = win.greetings_enabled
+        self._welcomed_was = win.cfg.get("welcomed", False)
+        self._last_seen_was = win.cfg.get("last_seen")
+        win.greetings_enabled = True
+        win.cfg["welcomed"] = False          # 模拟首次启动(只改内存)
+        self._wait_phase(PHASE_NAP, 10, self._t14_go)
+
+    def _t14_go(self, ok):
+        if not ok:
+            self.record("T14 首次欢迎", False, "没有回到趴窝,无法开始")
+            self._after(0.3, self.t15)
+            return
+        win = self.win
+        pos0 = (win.pos().x(), win.pos().y())
+        win._on_appear(True)
+        playing = win.phase == PHASE_WELCOME \
+            and win._sprite_motion()["name"] == "welcome"
+        slide = win._welcome_slide is not None
+        self._after(0.9, lambda: self._grab("07_welcome"))   # 演出中段抓帧
+        self._wait_phase(PHASE_NAP, 10,
+                         lambda ok2: self._t14_done(ok2 and playing and slide,
+                                                    pos0))
+
+    def _t14_done(self, ok, pos0):
+        win = self.win
+        once_flag = win.cfg.get("welcomed", False) is True
+        # 再次出现:不应重播(标记已写)
+        win._on_appear(True)
+        not_again = win.phase == PHASE_NAP
+        back_pos = (win.pos().x(), win.pos().y()) == pos0
+        self.record("T14 首次欢迎恰一次", ok and once_flag and not_again
+                    and back_pos,
+                    f"演出与滑入={ok} 标记写入={once_flag} "
+                    f"不重播={not_again} 回到原位={back_pos}")
+        self._after(0.3, self.t15)
+
+    # T15: 时段问候(注入时钟)+ 久别回归
+    def t15(self):
+        win = self.win
+        win.cfg["welcomed"] = True            # 跳过欢迎,直接测问候
+        self._greet_checks = [("greeting_morning", 9),
+                              ("greeting_noon", 12),
+                              ("greeting_afternoon", 15),
+                              ("greeting_evening", 20),
+                              ("greeting_night", 2)]
+        self._last_seen_was_restored = False
+        self._t15_next()
+
+    def _t15_next(self):
+        if not self._greet_checks:
+            self._t15_absent()
+            return
+        key, hour = self._greet_checks.pop(0)
+        win = self.win
+        win._greet_hour_override = hour
+        win._last_interact = __import__("time").time()   # 非久别
+        win._on_appear(False)
+        got = win._flash or ""
+        expect = win.texts.get(key, [""])[0]
+        self.record(f"T15 [{key}] @{hour}时", got == expect,
+                    f"气泡={got}")
+        self._after(0.15, self._t15_next)
+
+    def _t15_absent(self):
+        win = self.win
+        win._greet_hour_override = 9
+        # 久别:距上次交互>2小时 -> 只出"你回来啦",不叠时段问候
+        win._last_interact = __import__("time").time() - 7201
+        win._on_appear(False)
+        got = win._flash or ""
+        absent_ok = got in win.texts.get("welcome_back", [""])
+        # 非久别:同一时钟出的是时段问候而非回归台词
+        win._last_interact = __import__("time").time()
+        win._on_appear(False)
+        got2 = win._flash or ""
+        normal_ok = got2 in win.texts.get("greeting_morning", [""]) \
+            and got2 not in win.texts.get("welcome_back", [""])
+        self.record("T15b 久别/非久别", absent_ok and normal_ok,
+                    f"久别气泡={got} 非久别气泡={got2}")
+        self._t15_cleanup()
+
+    def _t15_cleanup(self):
+        win = self.win
+        win._greet_hour_override = None
+        win.greetings_enabled = self._greetings_was
+        win.cfg["welcomed"] = self._welcomed_was
+        if self._last_seen_was is not None:
+            win.cfg["last_seen"] = self._last_seen_was
         self._after(0.3, self.finish)
 
     # T8: 回收站用户视角核对(COM枚举原位置)

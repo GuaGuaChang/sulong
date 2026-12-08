@@ -44,6 +44,15 @@ DEFAULTS = {
     # —— 待机呓语(P1-1) ——
     "idle_murmur": ["呼…呼…", "唔…好饱…", "梦到好多好吃的…",
                     "zzz…", "嗯…再睡一会儿…"],
+    # —— 首次欢迎 / 问候(P1-7) ——
+    "welcome_line1": ["我是素龙~把文件拖给我,帮你收进回收站!"],
+    "welcome_line2": ["点我的头可以摸摸~"],
+    "welcome_back": ["你回来啦~"],
+    "greeting_morning": ["早上好~今天也元气满满哦!"],
+    "greeting_noon": ["午安~记得按时吃饭呀!"],
+    "greeting_afternoon": ["下午好~要不要来点下午茶?"],
+    "greeting_evening": ["晚上好~今天辛苦啦!"],
+    "greeting_night": ["这么晚还不睡?早点休息好不好~"],
     # —— 托盘提示 ——
     "tray_reset": ["挪回右下角啦~"],
     "tray_dock_on": ["贴边吸附开启,拖到边上试试~"],
